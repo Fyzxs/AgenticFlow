@@ -291,6 +291,36 @@ def section(text: str, heading: str) -> str:
 
 ROLE_WORDS = {"implementer": ("tester",), "iac-implementer": ("tester",), "e2e-implementer": ("tester",),
               "tester": ("implementer",), "validator": ()}
+# A note may mention the other role ("the tester runs separately"); it is refused only when a clause hands that
+# role's work to this agent: take the role on ("act as the tester", "skip the tester"), or do its work ("also implement
+# the Tester criteria", "write the tests the tester would"), not negated ("don't write the tester's tests").
+_WORK = r"(?:criteria|criterion|work|tests?|steps?|role|part|checks?|cases?|duties|job|tasks?|acceptance)"
+_DO = (r"\b(?:implement|write|writing|do|doing|cover|handle|run|complete|finish|own|include|add|fold|satisfy|meet|"
+       r"address|fulfil+|take|pick up)\b")
+_NOT = re.compile(r"\b(?:don'?t|do not|never|not|no need to|leave|leaving|left|without having to)\b", re.I)
+
+
+def reassigns(note: str, role: str) -> str:
+    """The clause of `note` that gives `role`'s work to the dispatched agent, or ''."""
+    r = rf"{role}s?"
+    take_on = re.compile(rf"\b(?:(?:act|acting|serve|serving|double|doubling|also) as|play(?:ing)?|(?:also )?be|"
+                         rf"become|you(?:'re| are)(?: also)?|take (?:on|over)|stand(?:ing)? in for|"
+                         rf"cover(?:ing)? for|instead of|in place of|skip(?:ping)?|without|no(?: separate)?)"
+                         rf"\s+(?:the\s+|a\s+|an\s+)?{r}\b(?!['’])", re.I)
+    their_work = re.compile(rf"\b{role}(?:'s|s'|s)?\s+{_WORK}\b|\b{_WORK}\s+(?:that\s+|which\s+)?(?:the\s+|a\s+)?{r}"
+                            rf"\s+(?:would|will|should|usually|normally|would normally)\b", re.I)
+    for clause in re.split(r"[.;:!?\n]+|,\s*(?:but|and then|then)\b", note):
+        if take_on.search(clause):
+            return clause.strip()
+        work = their_work.search(clause)
+        if not work:
+            continue
+        verb = None
+        for verb in re.finditer(_DO, clause[:work.start()], re.I):
+            pass
+        if verb and not _NOT.search(clause[:verb.start()]):
+            return clause.strip()
+    return ""
 
 
 def cmd_dispatch(args) -> int:
@@ -304,11 +334,13 @@ def cmd_dispatch(args) -> int:
     if (args.role == "validator") != bool(args.target):
         print("--target names the agent a validator checks, and only a validator", file=sys.stderr)
         return 2
-    other = [w for w in ROLE_WORDS[args.role] if re.search(r"\b" + w + r"s?\b", args.note, re.I)]
-    if other:
-        print(f"refused: the note names the {other[0]}'s work. A dispatch never moves one role's work to another: "
-              f"dispatch the {other[0]} separately (run.py dispatch --role {other[0]})", file=sys.stderr)
-        return 2
+    for other in ROLE_WORDS[args.role]:
+        clause = reassigns(args.note, other)
+        if clause:
+            print(f"refused: the note gives the {other}'s work to the {args.role} (\"{clause}\"). A dispatch never "
+                  f"moves one role's work to another: dispatch the {other} separately (run.py dispatch --role "
+                  f"{other}). Mentioning the {other} is fine; handing over its work is not.", file=sys.stderr)
+            return 2
     wp_file = run / "work-packages" / f"{match[0]['stem']}.md"
     text = wp_file.read_text(encoding="utf-8")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S-%f")

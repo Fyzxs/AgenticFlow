@@ -146,6 +146,19 @@ class RunTests(TempRepo):
                         "--note", "also implement the Tester criteria")
         self.assertEqual(code, 2)
         self.assertIn("never moves one role's work to another", out)
+        self.assertIn('"also implement the Tester criteria"', out)
+        for note in ("act as the tester too", "skip the tester for this one", "write the tests the tester would"):
+            self.assertEqual(run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer",
+                                 "--note", note)[0], 2, note)
+        # naming the other role is fine; only handing its work over is refused
+        for note in ("the tester runs separately", "don't write the tester's tests; the tester is dispatched next",
+                     "as the tester runs separately, keep the scope tight"):
+            code, out = run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer", "--note", note)
+            self.assertEqual(code, 0, f"{note}: {out}")
+        self.assertEqual(run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "tester",
+                             "--note", "the implementer's change is on the lane branch")[0], 0)
+        self.assertEqual(run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "tester",
+                             "--note", "also do the implementer's work")[0], 2)
         code, out = run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "validator", "--target", "tester")
         self.assertEqual(code, 0, out)
         self.assertIn("WP-01.validator.tester.md", (r / "dispatch" / (re.search(r"dispatch=(\S+)", out).group(1) + ".md")).read_text(encoding="utf-8"))

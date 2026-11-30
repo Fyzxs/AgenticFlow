@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.13 (2026-11-30)
+- **A dispatch note may mention another role.** `run.py dispatch` refused any note naming the other role, even
+  "the tester runs separately". It now refuses only a clause that hands that role's work to the dispatched agent:
+  taking the role on ("act as the tester", "skip the tester", "no tester needed") or doing its work ("also
+  implement the Tester criteria", "write the tests the tester would"), unless negated ("don't write the tester's
+  tests"). The refusal quotes the clause.
+
 ## 0.6.12 (2026-11-25)
 From a live greenfield run on Copilot: the owner's `approve` at G1 was recorded, yet the next dispatch was denied
 and the orchestrator told the owner the host was blocking it.
