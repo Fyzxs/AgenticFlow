@@ -108,7 +108,8 @@ means the next run starts from corrected rules, and the Validator can check each
 - Generic or project: a rule about how an agent works in any repo is generic (propose it to the FyzxsFlow repo);
   a rule naming this repo's tools, paths or conventions belongs in `learned/` or the project docs.
 - Merge with an existing entry instead of adding a near-duplicate; increment its hits.
-- Keep each agent file and context pack within its size budget: compress or move old entries rather than grow.
+- Keep each agent file within its size budget (and each context pack within `docs.pack_budget_kb`, when the
+  project sets one): compress or move old entries rather than grow.
 - Each accepted finding is saved as a regression case so the validator can replay it. There is no engine store for
   them yet: they live in the report's Regression cases section.
 - Edits to `feature-flags.md` or `profile.md` (or `config.json`, `gates.json`) change project policy: propose them

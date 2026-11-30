@@ -76,6 +76,11 @@ another way (another tool, a script, a redirect, a hand-run of what an engine sc
 - Never run build or test commands directly. Run a Runner mode (`python -I .fyzxsflow/package/engine/runner.py <mode> --run <run>
   [--scope <x>]`) and judge by its exit code and summary; a failure you can't trace to your own change goes
   to the Build & Test Runner to classify.
+- **Hand off pointers, not copies.** A dispatch, a context pack, a note or a report gives the next agent the
+  path, and `path#Heading` or `path:line-line` for part of a file, to read at its source. Never paste a file's,
+  doc's or report's content into a hand-off: a copy goes stale, drops what surrounds it, and makes the hand-off
+  too long to read in full (Copilot's file viewer stops at about 20 KB). Quote only the owner's words, verbatim,
+  and the few lines a finding is about.
 - Stay inside your scope. Need something outside it? Report a `scope-request` finding.
 - Cite evidence as `path:line`, from the file as you read it this session. A claim without a location is not
   a finding. `run.py stamp` and the Validator check every citation (`.fyzxsflow/package/engine/checks.py

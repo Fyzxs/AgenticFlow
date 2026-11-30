@@ -1,7 +1,8 @@
 # Docs index
 
-<!-- The Build Coordinator names each work package's context pack from this table. Keep every pack under
-     config.json → docs.pack_budget_kb; docs_check.py enforces it from each segment doc's `pack:` list. -->
+<!-- The Build Coordinator names each work package's context pack from this table, as paths to read, never
+     copies. Pack size has no limit unless config.json → docs.pack_budget_kb sets one; docs_check.py then
+     enforces it from each segment doc's `pack:` list. -->
 
 | Segment | Segment doc | Context pack (in addition to the segment doc) | Size |
 |---|---|---|---|

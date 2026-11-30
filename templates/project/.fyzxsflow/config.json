@@ -1,6 +1,5 @@
 {
   "docs": {
-    "pack_budget_kb": 24,
     "host_pointers": [
       "claude",
       "copilot"

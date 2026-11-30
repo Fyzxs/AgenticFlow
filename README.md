@@ -71,7 +71,7 @@ host or model. Each run is committed at every stage, so you can read it, edit it
    project maps tiers to its host's models. An agent that keeps failing moves up a tier for that run.
    An optional model compare shadows a cheaper tier, so a tier is only lowered once the cheaper model
    has proven itself. See [Models](HOW-TO.md#models).
-10. **Bounded everything.** Fix loops stop after two rounds, context packs have a size budget, agent files and
+10. **Bounded everything.** Fix loops stop after two rounds, hand-offs point to files instead of copying them, agent files and
     learned entries can be compacted on request without losing a rule, and the Curator's own changes are
     validated before they land.
 

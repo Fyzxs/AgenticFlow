@@ -50,7 +50,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from layout import AGENT_BUDGET_KB, HOME, LEARNED, LEGACY_HOMES, NAME, PACKAGE  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
-VERSION = "0.6.14"
+VERSION = "0.6.15"
 HOOK_SCRIPT = f'"$CLAUDE_PROJECT_DIR/{HOME}/{PACKAGE}/engine/hooks/block_kill_by_name.py"'
 GUARD_SCRIPT = f'"$CLAUDE_PROJECT_DIR/{HOME}/{PACKAGE}/engine/hooks/orchestrator_guard_claude.py"'
 OLD_GUARD_MARKERS = ("/engine/hooks/orchestrator_guard.py",)  # 0.4.4-0.4.9: one script for both hosts
@@ -443,6 +443,40 @@ def previous_settings_state(target: pathlib.Path) -> dict:
         return {}
 
 
+# ---------------------------------------------------------------- the pack limit became opt-in (0.6.15)
+OLD_PACK_BUDGET_KB = 24  # the value every config.json was created with before the limit became opt-in
+
+
+def drop_default_pack_budget(target: pathlib.Path, written: list) -> None:
+    """Remove `docs.pack_budget_kb` from the project's config.json when it still holds the old default, so the
+    context-pack limit is off unless the project chose one. Any other value is the project's own and stays."""
+    cfg = target / HOME / "config.json"
+    if not cfg.is_file():
+        return
+    raw = cfg.read_bytes()
+    text = raw.decode("utf-8")
+    try:
+        if json.loads(text).get("docs", {}).get("pack_budget_kb") != OLD_PACK_BUDGET_KB:
+            return
+    except (ValueError, AttributeError):
+        return
+    key = r'"pack_budget_kb"\s*:\s*' + str(OLD_PACK_BUDGET_KB) + r'\b'
+    new = re.sub(r"[ \t]*" + key + r"\s*,[ \t]*\r?\n?", "", text, count=1)  # a key followed by another
+    if new == text:
+        new = re.sub(r",\s*" + key, "", text, count=1)  # the last key in "docs"
+    try:
+        if "pack_budget_kb" in json.loads(new).get("docs", {}):
+            raise ValueError
+    except ValueError:
+        print(f"warning: {HOME}/config.json: couldn't remove docs.pack_budget_kb ({OLD_PACK_BUDGET_KB}, the old "
+              f"default); delete it by hand to turn the context-pack limit off")
+        return
+    cfg.write_bytes(new.encode("utf-8"))
+    written.append(cfg)
+    print(f"{HOME}/config.json: removed docs.pack_budget_kb {OLD_PACK_BUDGET_KB} (the old default); the "
+          f"context-pack size limit is opt-in now, set it again to keep it")
+
+
 # ---------------------------------------------------------------- migration from an earlier folder name
 
 def legacy_path_rules(old: str):
@@ -585,6 +619,7 @@ def main(argv=None) -> int:
         if code:
             return code
         install_package(source, target, written)
+        drop_default_pack_budget(target, written)
     elif not (target / HOME / PACKAGE / "agents").is_dir():
         print(f"{NAME} is not installed in {target}", file=sys.stderr)
         return 2

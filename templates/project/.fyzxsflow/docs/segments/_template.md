@@ -8,7 +8,7 @@ pack:
 # Segment: <name>
 
 <!-- One kind of change that recurs with its own pattern. The Implementer, Tester and reviewers load this
-     doc plus everything under `pack:`. Keep the whole pack under the size budget. -->
+     doc plus everything under `pack:`. Point to other docs (`path#Heading`) rather than copying them. -->
 
 ## Purpose
 UNRESOLVED: what this kind of code is for, in one or two sentences.

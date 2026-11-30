@@ -987,6 +987,17 @@ class DocsCheckTests(TempRepo):
         self.assertEqual(code, 1)
         self.assertIn("over the 1 KB budget", out)
 
+    def test_pack_size_is_unlimited_unless_the_project_sets_a_budget(self):
+        (self.root / "big.md").write_text("x" * 200_000, encoding="utf-8")
+        self.write_segment("ok", pack=["big.md"])
+        (self.root / ".fyzxsflow" / "config.json").write_text(
+            json.dumps({"docs": {"host_pointers": ["claude"]}, "modes": self.modes}), encoding="utf-8")
+        code, out = run("docs_check.py", "--root", str(self.root))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("budget", out)
+        self.write_segment("ok", pack=["missing.md"])  # a pack file that doesn't exist still fails
+        self.assertIn("pack file `missing.md` does not exist", run("docs_check.py", "--root", str(self.root))[1])
+
     def test_unresolved_in_a_comment_is_not_unresolved(self):
         self.write_segment("<!-- leave UNRESOLVED when unknown -->\nProvider: LaunchDarkly")
         self.assertEqual(run("docs_check.py", "--root", str(self.root), "--strict")[0], 0)

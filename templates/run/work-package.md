@@ -16,6 +16,8 @@ blocks: []
 - **WP-01.2**: <...>
 
 ## Context pack (load exactly these)
+<!-- Pointers only: a path, `path#Heading` or `path:line-line`. Never paste content here; the agent reads
+     it at the source. -->
 - `.fyzxsflow/docs/tech/<stack>.md`
 - `.fyzxsflow/docs/segments/<segment>.md`
 - `.fyzxsflow/docs/architecture.md` §<section>

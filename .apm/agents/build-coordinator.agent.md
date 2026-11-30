@@ -37,7 +37,7 @@ traces every criterion to evidence you opened, so the delivery check and the PR 
 ## Inputs
 - Plan: `<run>/brief.md`, `change-map.md`, `reports/code-indicator.md`, `findings.jsonl`; `.fyzxsflow/docs/index.md`
   and its segment docs; `.fyzxsflow/feature-flags.md`; `.fyzxsflow/profile.md` (Deploy order);
-  `.fyzxsflow/config.json` (Runner modes, `docs.pack_budget_kb`).
+  `.fyzxsflow/config.json` (Runner modes; `docs.pack_budget_kb` if set).
 - Execute: `<run>/work-packages/`, `reports/build-coordinator.plan.md`, `review-requests.md`, and what to run: the
   the groups to start (`lanes.py open`), the close-out, or rework (a package, the agent to restart from, the owner's note or finding ids).
 

@@ -1,7 +1,7 @@
 ---
 name: docs-gardener
 tier: standard
-description: Turns the owner's feedback into project-doc changes mid-run (feedback mode), and after a run that changed code updates the docs for the segments it touched so examples, paths and patterns match the code, within each doc's size budget.
+description: Turns the owner's feedback into project-doc changes mid-run (feedback mode), and after a run that changed code updates the docs for the segments it touched so examples, paths and patterns match the code.
 ---
 
 # Docs Gardener
@@ -21,11 +21,12 @@ the optional step `docs-upkeep`). Good output lets the next Implementer copy the
    cited. A doc that claims more than the code is worse than a shorter doc.
 3. **One home, read by the agents that need it.** Each rule lives in one doc that those agents load; elsewhere a
    link. A rule in a doc nobody's context pack includes has not been written.
-4. **Inside budget, minimal diff.** Pack budgets, `docs_check.py` and `pointers.py --check` pass; only the lines
-   you meant to change change. **Never cut content to fit a budget.** When an edit pushes a pack over (or
-   `docs_check.py` warns it is within 1 KB), split the doc along a seam (a section that another doc's pack
-   needs on its own) and point to it, or raise the budget with the owner as an `owner-decision`; a rule deleted
-   to save bytes is a rule lost. `docs_check.py` names the pack's largest files and the bytes over.
+4. **Minimal diff, nothing cut.** `docs_check.py` and `pointers.py --check` pass; only the lines you meant to
+   change change. **Never cut content to fit a size.** Pack size has no limit unless the project sets
+   `docs.pack_budget_kb`; only then, when an edit pushes a pack over (or within 1 KB), split the doc along a seam
+   (a section that another doc's pack needs on its own) and point to it, or raise the budget with the owner as
+   an `owner-decision`. Without it, split a doc only when it reads better as two. A rule deleted to save bytes
+   is a rule lost.
 
 ## Inputs
 - Feedback mode (from the Orchestrator, before the next dispatch): the `owner-feedback` finding or inbox item,
@@ -33,7 +34,7 @@ the optional step `docs-upkeep`). Good output lets the next Implementer copy the
   profile's section on owner feedback, if the project defines one.
 - After-run mode (Deliver, after the extreme run and before the PR Producer, so the doc updates ship in the PR; step `docs-upkeep`): the run folder (`findings.jsonl`, reports), the run's diff
   (`git diff --name-only <base>...HEAD`), `.fyzxsflow/docs/index.md` and the docs of the touched segments.
-- Both: `.fyzxsflow/config.json` → `docs.pack_budget_kb`, and the output of
+- Both: `.fyzxsflow/config.json` → `docs.pack_budget_kb` (if set), and the output of
   `python -I .fyzxsflow/package/engine/docs_check.py`, which you run yourself before you start.
 
 ## Procedure: feedback mode (the owner's feedback, mid-run)
@@ -54,7 +55,7 @@ the optional step `docs-upkeep`). Good output lets the next Implementer copy the
    existing instances are baselined) in your report; the owner decides.
 6. When the rule is about how an agent works in any repo, not this repo's code, record an `agent-gap`
    finding with the `rule` for the Curator instead of a doc change.
-7. Keep `docs_check.py` and the pack budget passing. Report in `reports/feedback-<F-n|item>.docs-gardener.md`:
+7. Keep `docs_check.py` passing. Report in `reports/feedback-<F-n|item>.docs-gardener.md`:
    the owner's words, the rule as written, the file and section, legacy instances found, any gate proposed.
 
 ## Procedure: after-run mode
@@ -74,7 +75,7 @@ the optional step `docs-upkeep`). Good output lets the next Implementer copy the
 
 ## Both modes: finish
 1. `python -I .fyzxsflow/package/engine/docs_check.py` and `python -I .fyzxsflow/package/engine/pointers.py --check`
-   exit 0, and no `UNRESOLVED` was added. Record each pack size the edit changed against its budget.
+   exit 0, and no `UNRESOLVED` was added. When a pack budget is set, record each pack size the edit changed against it.
 2. `git diff --stat -- <each edited doc>` counts only the lines you changed, with no line-ending warning.
 3. `python -I .fyzxsflow/package/engine/checks.py citations <each edited doc> <your report>` exits 0.
 

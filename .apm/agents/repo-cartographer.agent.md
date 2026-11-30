@@ -114,8 +114,9 @@ decision records.
 - Every factual claim cites a real path (`path` or `path:line`). If you cannot cite it, leave it out.
 - Existing rules are raw material, not truth: carry over only what the code still bears out. Rules for
   code that no longer exists are dropped and listed in your report.
-- Size budgets (from `config.json` → `docs.pack_budget_kb`): a context pack that would exceed it gets
-  split, or its least-used guidance moves to a linked reference doc.
+- A doc points, it doesn't copy: a segment doc links to the tech, architecture and example files (by path or
+  `path#Heading`) rather than repeating them. Pack size has no limit unless `config.json` → `docs.pack_budget_kb`
+  sets one; only then does a pack that would exceed it get split, or its least-used guidance move to a linked doc.
 - Ask nothing you can find in the repo. Ask everything you cannot find **at init, in one list**: each
   `UNRESOLVED` capability, the feature-flag provider when flags are required, and convention splits.
   A question that waits for a run to discover it costs the owner a mid-run pause.

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.15 (2026-11-30)
+From a Copilot run stopped by `docs_check.py` failing a context pack over 24 KB: agents never overrule an exit
+code, so a size limit nobody chose halted the run.
+- **The context-pack size limit is opt-in.** `docs.pack_budget_kb` is gone from the default `config.json`;
+  without it `docs_check.py` never checks pack size (a missing pack file still fails). A project that sets a
+  number keeps the old check. Install removes the key from a project's `config.json` when it still holds the old
+  default (24), keeping the file's line endings, and says so; any other value is the project's choice and stays.
+  The Repo Cartographer, Docs Gardener, Curator and Build Coordinator apply the budget only when it is set, and
+  split a doc only when it reads better as two.
+- **Hand off pointers, not copies.** A new rule for every role (`context/role-contracts.md`): a dispatch, context
+  pack, note or report gives the next agent paths, `path#Heading` or `path:line-line`, to read at the source,
+  never pasted content. Only the owner's words, verbatim, and the few lines a finding is about are quoted. The
+  Orchestrator's dispatch wording, the Build Coordinator's context packs, the work-package template, the segment
+  doc template and each `run.py dispatch` file say the same.
+
 ## 0.6.14 (2026-11-30)
 - **A dispatch note that seems to hand over another role's work is a reminder, not a refusal.** The wording check
   from 0.6.13 can only guess, and the done gate already refuses a package without the tester's report from a

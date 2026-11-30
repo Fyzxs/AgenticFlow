@@ -13,7 +13,7 @@ loads into agent contexts (the package's own agent, context, instruction, prompt
 | Source | Lands in context as | Bound before this change |
 |---|---|---|
 | `.fyzxsflow/learned/<agent>.md` | appended to every host agent file (`install.py` `with_learned`) | none |
-| `.fyzxsflow/docs/**` | context packs | `docs.pack_budget_kb`, `docs_check.py` |
+| `.fyzxsflow/docs/**` | context packs | `docs.pack_budget_kb` (opt-in), `docs_check.py` |
 | package `agents/ context/ instructions/ prompts/ skills/` | the base of every host agent file; context read first by every agent | none; 244 KB of agent files in v0.2.0 (orchestrator 29.7 KB) |
 
 ## Design

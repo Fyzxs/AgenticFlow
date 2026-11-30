@@ -63,7 +63,9 @@ Role: read <worktree>/.fyzxsflow/package/agents/<agent>.agent.md (and <worktree>
 
 The worktree line matters most with lanes and parallel runs, where several checkouts of one repo are open; the
 role line makes the step work even where the host hasn't loaded the agent types (an Orchestrator started outside
-the checkout). Then hand the agent its inputs as paths, relative to that worktree, and say what to produce. For
+the checkout). Then hand the agent its inputs as paths, relative to that worktree (a section as `path#Heading`, a range as
+`path:12-40`), and say what to produce. Never paste a file's content into the prompt: the agent reads it at the
+source (**Hand off pointers, not copies** in role-contracts). For
 the implementer, say "prove it with the package's done-check through the Runner"; for any other build or test say
 "ask the Build & Test Runner for <mode>". Never write "do not run builds or tests": the agent should know who runs
 them, not just that it may not, and the implementer does run its own done-check.

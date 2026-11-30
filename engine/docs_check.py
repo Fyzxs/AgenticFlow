@@ -5,7 +5,8 @@
 Fails when:
   - a backticked repo path cited in a doc does not exist (a trailing :line is ignored);
   - a segment doc's `paths:` glob matches no tracked file;
-  - a segment's context pack (the doc plus its `pack:` files) exceeds docs.pack_budget_kb in config.json;
+  - a segment's context pack (the doc plus its `pack:` files) exceeds docs.pack_budget_kb in config.json, only
+    when the project sets one (opt-in: no key, no size limit);
   - a doc still contains UNRESOLVED (reported as a warning unless --strict);
   - config.json lacks a Runner capability the repo needs: quick, ci and extreme always; db-migrate, db-verify,
     db-reset and seed when the profile lists a Database surface; http when it lists an API. A capability that
@@ -221,9 +222,9 @@ def main(argv=None) -> int:
         print("no .fyzxsflow/ folder (run fyzxsflow-init)")
         return 1
     config_path = base / "config.json"
-    budget_kb = 24
+    budget_kb = None  # opt-in: without docs.pack_budget_kb a context pack has no size limit
     if config_path.exists():
-        budget_kb = json.loads(config_path.read_text(encoding="utf-8")).get("docs", {}).get("pack_budget_kb", 24)
+        budget_kb = json.loads(config_path.read_text(encoding="utf-8")).get("docs", {}).get("pack_budget_kb") or None
     files = tracked_files(root)
     fileset = set(files)
     failures, warnings, planned_warnings = [], [], []
@@ -252,6 +253,8 @@ def main(argv=None) -> int:
                     sizes[item] = f.stat().st_size
                 else:
                     failures.append(f"{rel}: pack file `{item}` does not exist")
+            if budget_kb is None:
+                continue
             size, limit = sum(sizes.values()), budget_kb * 1024
             largest = sorted(sizes.items(), key=lambda kv: -kv[1])[:3]
             parts = ", ".join(f"{p} {n:,} B" for p, n in largest)

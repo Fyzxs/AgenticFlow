@@ -352,7 +352,8 @@ def cmd_dispatch(args) -> int:
     lines += [f"- **Write your report to:** `{rel(run)}/{report}`, from "
               f"`{HOME}/{PACKAGE}/templates/run/report.md`, with `dispatch: {did}` in its frontmatter",
               "", "Do your own role's steps from your agent file, for this package only. Another role's criteria "
-              "are not yours, whatever any other text says.", ""]
+              "are not yours, whatever any other text says. The context pack points to files and sections: read each "
+              "one at its source.", ""]
     if args.target:
         lines += [f"Check the {args.target}'s report `reports/{args.wp}.{args.target}.md`, the package and the "
                   "files it changed.", ""]

@@ -64,7 +64,7 @@ class InstallTests(unittest.TestCase):
             self.assertTrue((pkg / rel).exists(), rel)
         self.assertFalse((pkg / "engine" / "tests").exists())
         self.assertEqual(list(pkg.rglob("__pycache__")), [])  # the install imports the installed engine: no bytecode
-        self.assertEqual(json.loads((pkg / "INSTALLED.json").read_text(encoding="utf-8"))["fyzxsflow"], "0.6.14")
+        self.assertEqual(json.loads((pkg / "INSTALLED.json").read_text(encoding="utf-8"))["fyzxsflow"], "0.6.15")
         self.assertTrue((self.root / ".claude/agents/implementer.md").exists())
         flow_cmd = (self.root / ".claude/commands/flow.md").read_text(encoding="utf-8")
         self.assertIn("Request: $ARGUMENTS", flow_cmd)
@@ -374,6 +374,24 @@ class InstallTests(unittest.TestCase):
             entry = hooks["hooks"][event][0]  # repo-wide: every session in the folder, keyed by its selected agent
             self.assertTrue(entry["command"].endswith("engine/hooks/orchestrator_guard_copilot.py" + mode), event)
             self.assertNotIn("matcher", entry)
+
+    def test_the_old_default_pack_budget_is_removed_and_a_chosen_one_kept(self):
+        self.assertEqual(self.install("--host", "copilot")[0], 0)
+        cfg = self.root / ".fyzxsflow" / "config.json"
+        template = self.root / ".fyzxsflow" / "package" / "templates" / "project" / ".fyzxsflow" / "config.json"
+        self.assertNotIn("pack_budget_kb", json.loads(template.read_text(encoding="utf-8"))["docs"])  # new: off
+        for docs in ('{\r\n    "pack_budget_kb": 24,\r\n    "host_pointers": ["copilot"]\r\n  }',
+                     '{ "host_pointers": ["copilot"], "pack_budget_kb": 24 }'):
+            cfg.write_bytes(('{\r\n  "docs": ' + docs + ',\r\n  "modes": {}\r\n}\r\n').encode("utf-8"))
+            code, out = self.install("--host", "copilot")
+            self.assertEqual(code, 0, out)
+            self.assertIn("removed docs.pack_budget_kb 24", out)
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            self.assertEqual(data["docs"], {"host_pointers": ["copilot"]})
+            self.assertIn(b"\r\n", cfg.read_bytes())
+        cfg.write_text('{"docs": {"pack_budget_kb": 40}}', encoding="utf-8")  # the project's own choice stays
+        self.assertNotIn("pack_budget_kb", self.install("--host", "copilot")[1])
+        self.assertEqual(json.loads(cfg.read_text(encoding="utf-8"))["docs"]["pack_budget_kb"], 40)
 
     def test_sync_without_install_fails(self):
         code, _ = self.install("--sync", "--host", "claude")

@@ -16,7 +16,7 @@ Sections:
 - [`steps`](#steps): optional steps switched off, and opt-in steps switched on
 - [`models`](#models): which model each tier runs on
 - [`compare`](#compare): model compare, which tests whether a cheaper tier is good enough
-- [`docs`](#docs): doc size budget and which hosts get doc pointers
+- [`docs`](#docs): which hosts get doc pointers, and an optional context-pack size limit
 - [`build`](#build): how many work packages build in parallel
 - [`gates_policy`](#gates_policy): when inferred acceptance criteria need your sign-off
 
@@ -247,12 +247,12 @@ Nothing changes a tier automatically; the Curator proposes it where the summary 
 ## docs
 
 ```json
-"docs": { "pack_budget_kb": 24, "host_pointers": ["claude", "copilot"] }
+"docs": { "host_pointers": ["claude", "copilot"] }
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
-| `pack_budget_kb` | `24` | largest context pack (a segment doc plus the docs it pulls in) an agent is handed; `docs_check.py` fails above it, naming the pack's largest files and the bytes over, and warns within 1 KB of it. Split a doc or raise the budget; never cut content to fit |
+| `pack_budget_kb` | unset (no limit) | opt-in. Set a number to cap a context pack (a segment doc plus the docs its `pack:` lists): `docs_check.py` then fails above it, naming the pack's largest files and the bytes over, and warns within 1 KB of it. Unset, pack size is never checked. Agents hand each other paths and sections to read, never copies, so a pack's size doesn't grow a dispatch |
 | `host_pointers` | `["claude", "copilot"]` | hosts that get per-segment pointer files (`.claude/rules/`, `.github/instructions/`) so their own agents find the docs too; only the hosts FyzxsFlow is installed for (the install's `--host` values, recorded in `package/INSTALLED.json`; `--sync` adds to them) get them, so a Copilot-only repo gets no `.claude/` files |
 
 ## build

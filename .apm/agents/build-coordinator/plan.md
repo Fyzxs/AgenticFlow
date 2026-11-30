@@ -27,8 +27,9 @@
 4. **Write each package** from `.fyzxsflow/package/templates/run/work-package.md`, every section filled:
    criteria (`- Serves:`, then `**WP-nn.n**` lines; mark Tester-owned ones after the bold id, `- **WP-nn.n** (Tester): ...`,
    never inside it; name each existing test
-   that turns red and what it becomes); context pack (exact files, the brief sections and change-map rows it
-   needs, within `docs.pack_budget_kb` measured by command); scope (`create`, `change`, `derived`, and `not touched`
+   that turns red and what it becomes); context pack (pointers only: the exact files, and `path#Heading` or
+   `path:line-line` for the brief sections and change-map rows it needs; never text copied in; within
+   `docs.pack_budget_kb`, measured by command, only when the project sets one); scope (`create`, `change`, `derived`, and `not touched`
    for neighbours that look in scope: a `derived` line names each generated, golden or snapshot file the change
    makes stale, from the profile's **Derived files** and the generators you find, so the lane may regenerate
    it; the hook holds implementers and testers to these paths); contract (produces, consumes, consumed by which package, and what a partial deploy does when the
