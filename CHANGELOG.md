@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.14 (2026-11-30)
+- **A dispatch note that seems to hand over another role's work is a reminder, not a refusal.** The wording check
+  from 0.6.13 can only guess, and the done gate already refuses a package without the tester's report from a
+  separate dispatch. `run.py dispatch` now writes the dispatch, prints a `FyzxsFlow reminder` quoting the clause,
+  and logs it on the dispatch's ledger line. The orchestrator should delegate each role separately; it is no
+  longer blocked from dispatching.
+
 ## 0.6.13 (2026-11-30)
 - **A dispatch note may mention another role.** `run.py dispatch` refused any note naming the other role, even
   "the tester runs separately". It now refuses only a clause that hands that role's work to the dispatched agent:

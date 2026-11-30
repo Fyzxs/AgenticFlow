@@ -41,8 +41,8 @@
                                    [--target <agent the validator checks>] [--worktree <lane>] [--note "<text>"]
       -> writes dispatch/<id>.md (the agent, the package, its context pack, scope, done check, the report to
          write and the dispatch id to put in it) and logs it; prints the one line to dispatch with: "Read <file>
-         and follow it." A note may add context but never another role's work: a note naming another maker role
-         is refused.
+         and follow it." A note adds context, never another role's work: a clause that seems to hand that work
+         over prints a FyzxsFlow reminder and is logged with the dispatch (the done gate is the enforcement).
   python -I engine/run.py ship-check <run-dir>
       -> ready=yes|no: the last ci run, the last http proof run (when proofs were written), the last extreme run,
          the end-to-end modes (when the opt-in e2e step is on and .fyzxsflow/e2e.md says ready; before that a
@@ -291,8 +291,9 @@ def section(text: str, heading: str) -> str:
 
 ROLE_WORDS = {"implementer": ("tester",), "iac-implementer": ("tester",), "e2e-implementer": ("tester",),
               "tester": ("implementer",), "validator": ()}
-# A note may mention the other role ("the tester runs separately"); it is refused only when a clause hands that
-# role's work to this agent: take the role on ("act as the tester", "skip the tester"), or do its work ("also implement
+# A note may mention the other role ("the tester runs separately"); a reminder (never a refusal: the done gate
+# is what enforces separate dispatches) is printed and logged only when a clause hands that role's work to this
+# agent: take the role on ("act as the tester", "skip the tester"), or do its work ("also implement
 # the Tester criteria", "write the tests the tester would"), not negated ("don't write the tester's tests").
 _WORK = r"(?:criteria|criterion|work|tests?|steps?|role|part|checks?|cases?|duties|job|tasks?|acceptance)"
 _DO = (r"\b(?:implement|write|writing|do|doing|cover|handle|run|complete|finish|own|include|add|fold|satisfy|meet|"
@@ -334,13 +335,7 @@ def cmd_dispatch(args) -> int:
     if (args.role == "validator") != bool(args.target):
         print("--target names the agent a validator checks, and only a validator", file=sys.stderr)
         return 2
-    for other in ROLE_WORDS[args.role]:
-        clause = reassigns(args.note, other)
-        if clause:
-            print(f"refused: the note gives the {other}'s work to the {args.role} (\"{clause}\"). A dispatch never "
-                  f"moves one role's work to another: dispatch the {other} separately (run.py dispatch --role "
-                  f"{other}). Mentioning the {other} is fine; handing over its work is not.", file=sys.stderr)
-            return 2
+    handoffs = [(other, clause) for other in ROLE_WORDS[args.role] if (clause := reassigns(args.note, other))]
     wp_file = run / "work-packages" / f"{match[0]['stem']}.md"
     text = wp_file.read_text(encoding="utf-8")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
@@ -370,9 +365,15 @@ def cmd_dispatch(args) -> int:
     out = run / "dispatch" / f"{did}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8", newline="\n")
-    append(run, "build", "started", f"dispatch {did}: {args.role} on {match[0]['stem']}")
+    seen = "".join(f"; the note may hand over the {o}'s work: \"{c}\"" for o, c in handoffs)
+    append(run, "build", "started", f"dispatch {did}: {args.role} on {match[0]['stem']}{seen}")
     print(f"dispatch={did}")
     print(f"prompt: Read {rel(out)} and follow it.")
+    for other, clause in handoffs:
+        print(f"FyzxsFlow reminder: this note seems to give the {other}'s work to the {args.role} (\"{clause}\"). "
+              f"Each role's work should go to its own dispatch (run.py dispatch --role {other}); the package can't "
+              f"be marked done without the {other}'s report from a separate dispatch. If you meant it, say why in "
+              f"the ledger. Logged with this dispatch.")
     return 0
 
 
