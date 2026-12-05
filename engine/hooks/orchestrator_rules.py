@@ -44,7 +44,8 @@ EDITABLE = re.compile(r"(^|/)\.fyzxsflow/runs/[^/]+/[^/]+/(input\.md|review-requ
 
 # Engine bookkeeping scripts (.fyzxsflow/package/engine/<name>.py), with subcommands that are another agent's.
 ENGINE = {"run", "lanes", "findings", "feedback", "steps", "review", "waves", "ac_trace", "pr", "models", "compare",
-          "checks", "preceptee"}
+          "checks", "preceptee",
+          "openspec_intake"}
 ENGINE_NOT = {("pr", "comment"): "pr-producer"}
 
 GIT = {"add", "commit", "push", "status", "log", "fetch", "pull", "diff", "show", "rev-parse", "ls-files",

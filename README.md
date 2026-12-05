@@ -2,7 +2,7 @@
 
 **A self-correcting agentic development flow for Claude Code and GitHub Copilot.**
 
-Give it a prompt, a story or an Azure DevOps work item. It plans the change, implements it behind a
+Give it a prompt, a story, an Azure DevOps work item or an OpenSpec change. It plans the change, implements it behind a
 feature flag, proves it with your own build and test commands, reviews it, and opens a pull request.
 Every mistake along the way is logged as a finding, and the flow turns findings into better agent
 instructions and better repo docs. Each run should need fewer corrections than the one before.
@@ -87,6 +87,11 @@ On Claude Code the install makes every session in the repo the orchestrator, whi
 does no work itself (a hook reminds it to delegate; it never blocks). Start `claude --agent general-purpose` for a
 plain session, or install with `--no-main-agent`. On Copilot, select the orchestrator agent; the same reminder runs
 while it is selected. See [HOW-TO.md](HOW-TO.md#the-orchestrator-does-no-work-reminded).
+
+Planning in [OpenSpec](https://github.com/Fission-AI/OpenSpec)? Hand the flow a change instead of a prompt:
+`/flow-openspec <change-id>`. Every scenario becomes an acceptance criterion traced to its source, `design.md`
+decisions are settled constraints, every task in `tasks.md` is planned or explained, and the roll-up PR ticks the
+tasks and archives the change with the code. See [HOW-TO.md](HOW-TO.md#run-an-openspec-change).
 
 A new project with no code yet starts from its system design instead:
 `/fyzxsflow-greenfield <design files> [seed: <rules folder>]`. The flow reads the design, decides what it leaves

@@ -49,6 +49,9 @@ STEPS = {
                     "docs are not refreshed after the run; owner feedback is still applied to docs"),
     "learn": ("learn", "curator",
               "findings are kept in the run but not routed to agents or docs until the Curator runs"),
+    "openspec-archive": ("deliver", "openspec_intake.py archive (OpenSpec runs only)",
+                         "the OpenSpec change is not archived by the flow: its tasks are still ticked, and you run "
+                         "`openspec archive <id>` yourself"),
     "e2e": ("prove", "e2e-investigator, e2e-implementer, e2e-tester, runner --e2e-airplane / --e2e-connected",
             "no end-to-end testing: changes are proven by the tests and http proofs only"),
     "precept": ("all", "preceptor, preceptee-socratic-pr, preceptee-seeder (preceptee mode: the preceptee works first at the engineer's steps)",

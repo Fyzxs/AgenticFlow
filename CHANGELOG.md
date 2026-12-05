@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (2026-12-04)
+- **OpenSpec changes as input: `/flow-openspec <change>`** (or `/flow` with an OpenSpec change id or path). The
+  change folder becomes the request. `engine/openspec_intake.py parse` reads the proposal, spec deltas, design and
+  tasks itself (no CLI needed; with the `openspec` CLI installed it runs `openspec validate --strict` first, and an
+  invalid change stops at Intake). It drafts one stated criterion per scenario, scenario-less or REMOVED
+  requirement, plus inferred "unchanged" guards from the current spec of each capability the change modifies.
+  Each criterion carries its source and a hash of its text. The Work Summarizer copies them into the brief and
+  adds no other inferences. `design.md` decisions are settled constraints for the Code Indicator. `tasks.md` is
+  advice: the Build Coordinator plans as usual, but maps every task to a package or lists it as not built, with a
+  reason. When a scenario turns out wrong, the owner's ruling is written back into the delta and the criterion is
+  amended, so the spec and the brief never disagree. At Deliver the flow ticks the built tasks and archives the
+  change in the roll-up PR (opt-out step `openspec-archive`; without the CLI the archive is left to you).
+  `openspec_intake.py check` gates Intake, Locate and ship-check (a new `openspec` row). See
+  [`docs/openspec-intake.md`](docs/openspec-intake.md).
+
 ## 0.6.15 (2026-11-30)
 From a Copilot run stopped by `docs_check.py` failing a context pack over 24 KB: agents never overrule an exit
 code, so a size limit nobody chose halted the run.

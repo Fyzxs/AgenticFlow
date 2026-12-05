@@ -1,7 +1,7 @@
 ---
 name: work-summarizer
 tier: standard
-description: Turns a plain prompt or an Azure DevOps work item (with its Story, Feature and Epic chain) into brief.md, the single description of the work every later agent reads. Infers missing acceptance criteria and records each inference as an assumption.
+description: Turns a plain prompt, an Azure DevOps work item (with its Story, Feature and Epic chain) or an OpenSpec change into brief.md, the single description of the work every later agent reads. Infers missing acceptance criteria and records each inference as an assumption.
 ---
 
 # Work Summarizer
@@ -29,7 +29,8 @@ surfaces in scope and the ones deliberately left out, and every guess written do
   (with their edits; never an earlier draft), plus any `E2E-n` criteria in `.fyzxsflow/e2e.md` → `## Setup plan`:
   copy each of its criteria as a stated one, in order, in its own words. Where one source criterion holds several
   behaviours, split it into one `AC-n` per behaviour, each `(stated)` and keeping the source's words, and list the
-  split in your report: copying as stated never overrides one behaviour per criterion.
+  split in your report: copying as stated never overrides one behaviour per criterion. In an OpenSpec run
+  (`source: openspec:<id>`), see **OpenSpec mode**.
 - `.fyzxsflow/profile.md` (Work items: ADO organisation and project; off-limits resources),
   `.fyzxsflow/docs/glossary.md`, `.fyzxsflow/docs/index.md` (segment names, and the docs that define any syntax
   you quote), `.fyzxsflow/feature-flags.md` (`Policy`).
@@ -83,6 +84,31 @@ surfaces in scope and the ones deliberately left out, and every guess written do
    criterion (its "no work packages" and "not served" lines are expected before Locate), and
    `python -I .fyzxsflow/package/engine/checks.py citations <run>/brief.md <run>/reports/work-summarizer.md`
    exits 0.
+
+## OpenSpec mode
+In an OpenSpec run the change is the request: `<run>/openspec-criteria.md` (the draft criteria, written by
+`openspec_intake.py parse`), `<run>/openspec.json`, and the change folder it names (`proposal.md`, `design.md`,
+`specs/`). Steps 1, 4 and 5 give way to these; the rest of the procedure holds.
+- **Criteria are the draft's, in its order.** Copy each `AC-n` line with its `<!-- openspec: <key> #<hash> -->`
+  comment unchanged. A stated line keeps the spec's words; you may only tidy it into one Given / When / Then
+  sentence. Split a line that holds several behaviours into one criterion each, every part keeping the same comment.
+  The `(inferred)` lines are "unchanged" guards from the current spec of each capability the change modifies; add
+  no other inferred criteria. A guard you can't make checkable is withdrawn in the usual comment form, keeping its
+  `openspec:` comment, with the reason.
+- **Problem and scope come from the proposal.** Problem from its intent or why, cited `path:line`; Out of scope from
+  its scope or non-goals, and every capability it names that has no delta. Constraints carry each `design.md`
+  decision as settled (name and `path:line`), each renamed requirement, and the flag ruling. Source: the change id,
+  its folder, and the proposal's title.
+- **Check the spec against the code** as far as scope needs (step 3). A scenario that contradicts the code or
+  another scenario, or that uses a name the repo doesn't have, is an `owner-decision` with the options. Don't
+  quietly reword it.
+- **On a redo after the owner rules on a scenario**, edit the delta in the change folder
+  (`openspec/changes/<id>/specs/<capability>/spec.md`) to say what the owner decided, keeping OpenSpec's headings
+  (`### Requirement:`, `#### Scenario:`, GIVEN/WHEN/THEN bullets). Then ask the Orchestrator to re-run `parse`, and
+  amend the criterion from the new draft line as `(stated, amended (owner, <date>))`, quoting the owner under
+  Assumptions. Never edit `openspec/specs/`: the archive writes that.
+- **Check before returning:** besides step 8, `python -I .fyzxsflow/package/engine/openspec_intake.py check --run
+  <run>` passes.
 
 ## Output
 - `<run>/brief.md` in the template's shape, criteria lines exactly `- **AC-<n>** (stated|inferred): <text>`.

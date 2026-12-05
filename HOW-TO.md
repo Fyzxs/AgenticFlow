@@ -198,7 +198,8 @@ After that, `/flow` works as it does on any repo, and the skeleton's files are t
 
 ## Run the flow
 
-The flow has four entry points: **`flow`** (run a request through the Orchestrator), **`fyzxsflow-init`**
+The flow has five entry points: **`flow`** (run a request through the Orchestrator), **`flow-openspec`** (run an
+OpenSpec change; see [Run an OpenSpec change](#run-an-openspec-change)), **`fyzxsflow-init`**
 (bootstrap the repo with the Repo Cartographer), **`fyzxsflow-greenfield`** (start a new project from its
 design; see [Start a new project](#start-a-new-project)) and **`fyzxsflow-compact`** (shrink the agent files; see
 [Compact the agent files](#compact-the-agent-files)). Open your repo and start them like this:
@@ -248,10 +249,45 @@ Requests can be plain text or an Azure DevOps work item:
 /flow 12345        (an Azure DevOps work item id)
 ```
 
+An [OpenSpec](https://github.com/Fission-AI/OpenSpec) change works too; see [Run an OpenSpec change](#run-an-openspec-change).
+
 Answer each review with `approve`, `redo: <what to change>` or `stop`. When the run waits for you, its message
 lists what to read first, as links: the review file, then each output and report, with the diff command and the
 validator's verdict, and only then the reply options. Run from VS Code's terminal, it also opens those files in the
 editor. Reply in the chat; the flow doesn't ask through a popup, which would hide the files and your `redo` note.
+
+### Run an OpenSpec change
+
+```
+/flow-openspec add-idle-timeout                       (a change id from openspec/changes/)
+/flow-openspec openspec/changes/add-idle-timeout      (or its folder, or any file in it)
+/flow add-idle-timeout                                (/flow recognises a change too)
+```
+
+With no change named, it lists the active ones and asks. What the flow does with each part of the change:
+
+| OpenSpec | In the run |
+|---|---|
+| each `#### Scenario:` under ADDED or MODIFIED | one `(stated)` acceptance criterion, in the spec's words, with `<!-- openspec: <capability>/<requirement>/<scenario> #<hash> -->` |
+| a requirement with no scenario, a REMOVED requirement | one `(stated)` criterion (for REMOVED: the behaviour is gone) |
+| the current spec's other scenarios, for a capability the change modifies | `(inferred)` "unchanged" guards; no other inferred criteria |
+| `proposal.md` | the brief's Problem and Out of scope |
+| `design.md` decisions, renamed requirements | settled Constraints; departing from one is a question for you |
+| `tasks.md` | advice for the plan: each task is in a package (`- OpenSpec tasks: 1.1, 1.2`) or listed as not built with a reason |
+
+- **Validation.** With the `openspec` CLI on PATH, the change must pass `openspec validate --strict` before Intake;
+  otherwise the flow's own parser checks its shape. An invalid change stops the run with the problems listed;
+  say "go anyway" to continue.
+- **Traced, by script.** `openspec_intake.py check` fails when a scenario has no criterion, a criterion cites
+  something the change doesn't define, or a delta changed after its criterion was written (Intake); when a task is
+  neither planned nor explained (Locate); and when a built task isn't ticked or the change wasn't archived
+  (ship-check's `openspec` row).
+- **When the spec is wrong.** A scenario that contradicts the code or another scenario comes to you as a decision.
+  Your answer is written into the delta in `openspec/changes/<id>/` and the criterion is amended, so the archive
+  records what shipped.
+- **Close-out.** At Deliver the flow ticks every built task and runs `openspec archive <id> --yes`, committing both
+  in the roll-up PR, so `openspec/specs/` changes with the code. Without the CLI it ticks the tasks and leaves the
+  archive to you. To always archive by hand, switch the step off: `"steps": { "off": ["openspec-archive"] }`.
 
 ## Pull requests
 
@@ -314,6 +350,7 @@ stands with `python -I .fyzxsflow/package/engine/steps.py list`.
 | `extreme` | no strict sign-off build; the CI-equivalent run is the last check |
 | `docs-upkeep` | docs aren't refreshed after the run (your feedback still updates them) |
 | `learn` | findings are kept but not turned into agent or doc changes |
+| `openspec-archive` | OpenSpec runs only: built tasks are still ticked, but you run `openspec archive <id>` yourself |
 
 `e2e` and `precept` are the steps that start **off**; see [Test end to end](#test-end-to-end-opt-in) and
 [Precept an engineer](#precept-an-engineer-opt-in).

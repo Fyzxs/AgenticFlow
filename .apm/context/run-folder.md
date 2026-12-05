@@ -21,6 +21,8 @@ hand-off (`.fyzxsflow/package/engine/feedback.py`). Handled items move to `feedb
   input.md             the raw request: prompt text, or the work item id, with the run's working branch, base commit
                        and base branch in its frontmatter (run.py new); the Work Summarizer appends the fetched
                        items under "## Fetched work items"
+  openspec.json        OpenSpec runs only: the parsed change (openspec_intake.py parse); openspec-criteria.md is
+                       its draft criteria, openspec-archive.json the archive's outcome
   brief.md             Work Summarizer output (.fyzxsflow/package/templates/run/brief.md)
   change-map.md        Code Indicator output (.fyzxsflow/package/templates/run/change-map.md)
   work-packages/       Build Coordinator plan: one file per package (.fyzxsflow/package/templates/run/work-package.md)

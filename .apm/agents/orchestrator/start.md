@@ -16,7 +16,7 @@
    change a repo hook or work around a check yourself.
 2. Resuming? `python -I .fyzxsflow/package/engine/run.py list` shows active runs; continue the one the owner means
    from its ledger. Otherwise create the run: `python -I .fyzxsflow/package/engine/run.py new --source <prompt|ado>
-   --ref "<text or id>"`. It lands in `runs/active/` and switches to the run's own branch,
+   --ref "<text or id>"` (an OpenSpec change: **OpenSpec runs**, `.fyzxsflow/package/agents/orchestrator/openspec.md`). It lands in `runs/active/` and switches to the run's own branch,
    `fyzxsflow/<run-id>`, cut from the current HEAD, recording `branch`, `base` and `base_branch` in `input.md`.
    Pass `--stay` only when the owner asks to work on the current branch. Never commit run or product work to
    the base branch. Write the raw request to `input.md`.

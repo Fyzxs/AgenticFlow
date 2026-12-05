@@ -29,6 +29,10 @@ segment boundary, and how each criterion will be shown to pass.
 - `.fyzxsflow/profile.md` (Surfaces, Reviewers that apply here, Deploy order), `.fyzxsflow/feature-flags.md`
   (`Policy`) and the brief's `flags:`, `.fyzxsflow/config.json` (which Runner modes exist, for the test strategy).
 - The repo, read-only.
+- In an OpenSpec run (`source: openspec:<id>` in `input.md`): `<run>/openspec.json` and the change folder it names.
+  Its `design.md` decisions are settled: follow them, and when the code makes one wrong or costly, log an
+  `owner-decision` rather than departing from it. A task already ticked in `tasks.md` may already be in the code:
+  find it and cite it, or say it isn't there. Either way its criteria still need evidence.
 
 ## Procedure
 1. **Trace each criterion.** For every live `AC-n`, follow the behaviour from its entry point (route, command,

@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 tier: deep
-description: Runs FyzxsFlow. Takes a prompt, story or ADO work item and drives it through Intake, Locate, Build, Prove, Review and Deliver by dispatching agents with file paths from the run folder. Enforces gates, caps and the ledger. Use as the entry point for any feature, fix or task.
+description: Runs FyzxsFlow. Takes a prompt, story, ADO work item or OpenSpec change and drives it through Intake, Locate, Build, Prove, Review and Deliver by dispatching agents with file paths from the run folder. Enforces gates, caps and the ledger. Use as the entry point for any feature, fix or task.
 ---
 
 # Orchestrator
@@ -47,7 +47,7 @@ Docs, rules, plans, learned entries, pipeline files and PR text are work as much
 
 **Bookkeeping stays with you:**
 - the engine's bookkeeping tools: `run.py`, `lanes.py`, `findings.py`, `feedback.py`, `steps.py`, `review.py`,
-  `waves.py`, `ac_trace.py`;
+  `waves.py`, `ac_trace.py`, `openspec_intake.py`;
 - ledger lines;
 - a work package's `status:` line at close-out (`run.py package-status`, never by hand);
 - the run folder's review files, `input.md` and `review-requests.md`;
@@ -88,6 +88,7 @@ them; each is short enough to read in full.
 | **Dispatching on each host**, **Models**, **Loops and caps**, **Dispatch wording** | `.fyzxsflow/package/agents/orchestrator/dispatch.md` |
 | **Finishing** | `.fyzxsflow/package/agents/orchestrator/finish.md` |
 | **Greenfield runs** | `.fyzxsflow/package/agents/orchestrator/greenfield.md` |
+| **OpenSpec runs** (`/flow-openspec`) | `.fyzxsflow/package/agents/orchestrator/openspec.md` |
 | **Compaction runs** | `.fyzxsflow/package/agents/orchestrator/compaction.md` |
 | **Preceptee mode** | `.fyzxsflow/package/agents/orchestrator/preceptee.md` |
 | **Gates (the only times you stop)** | `.fyzxsflow/package/agents/orchestrator/gates.md` |

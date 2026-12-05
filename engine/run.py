@@ -812,6 +812,16 @@ def cmd_ship_check(args) -> int:
                      ("still planned (run the Repo Cartographer's confirm mode): " + ", ".join(left[:5])
                       + (" ..." if len(left) > 5 else "")) if left else "docs and config confirmed against the code"))
 
+    if run_source(run).startswith("openspec"):
+        # OpenSpec runs: every scenario traced to a criterion, every task to a package, built tasks ticked, and
+        # the change archived (or the archive switched off or left to the owner, as openspec_intake.py recorded).
+        spec = subprocess.run([sys.executable, "-I", str(pathlib.Path(__file__).resolve().parent / "openspec_intake.py"),
+                               "check", "--run", str(run), "--stage", "deliver"], capture_output=True, text=True)
+        out = spec.stdout.strip().splitlines() or ["(no output)"]
+        first_fail = next((l[5:] for l in out if l.startswith("FAIL ")), out[-1])
+        rows.append(("openspec", "pass" if spec.returncode == 0 else "fail", spec.returncode == 0,
+                     out[-1] if spec.returncode == 0 else first_fail))
+
     open_decisions = [f["id"] for f in found if f.get("kind") == "owner-decision" and not f.get("fixed")]
     rows.append(("owner-decisions", "none open" if not open_decisions else "open", not open_decisions,
                  ", ".join(open_decisions)))
@@ -981,7 +991,7 @@ def main(argv=None) -> int:
     e = sub.add_parser("edits")
     e.add_argument("run"); e.add_argument("--record", action="store_true")
     n = sub.add_parser("new")
-    n.add_argument("--source", required=True, help="prompt | ado:<id>")
+    n.add_argument("--source", required=True, help="prompt | ado:<id> | openspec:<change-id>")
     n.add_argument("--ref", required=True, help="the prompt text or work item reference")
     n.add_argument("--root", default=".", help="repo root (default: current directory)")
     nb = n.add_mutually_exclusive_group()

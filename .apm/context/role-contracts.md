@@ -50,7 +50,7 @@ another way (another tool, a script, a redirect, a hand-run of what an engine sc
 - **Build Coordinator:** plans work packages (Locate) and executes them in dependency order (Build).
 - **Curator:** turns findings into agent and doc patches.
 - **The Orchestrator does no work:** it dispatches the agent that owns it, and keeps only bookkeeping (the
-  engine's run/lanes/findings/feedback/steps/review/waves/ac_trace commands, ledger lines, package status through
+  engine's run/lanes/findings/feedback/steps/review/waves/ac_trace/openspec_intake commands, ledger lines, package status through
   `run.py package-status`, review files, staging by path, committing and pushing, opening and publishing PRs,
   closing lanes, talking to the owner). On Claude Code and Copilot a hook reminds it (`engine/hooks/orchestrator_rules.py`; the reminder never blocks, but an open review pause blocks its dispatches).
 - **Pull requests:** the Orchestrator opens, pushes, updates and publishes them through the engine (`lanes.py pr`

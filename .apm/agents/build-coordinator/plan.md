@@ -44,7 +44,13 @@
    the first package makes the build and the Runner's `quick` mode real, so no later package lands on a broken
    build; `ci` becomes real in the first package where the stack it needs can hold (a database, a host), and
    until then the done-checks name `quick` and the plan says which package makes `ci` real.
-6. **Check:** `python -I .fyzxsflow/package/engine/waves.py check --run <run>` and
+6. **OpenSpec runs** (`source: openspec:<id>`): `tasks.md` is advice, not the plan. Cut packages as above, then
+   account for every task in `<run>/openspec.json`: name it in the package that builds it, on a line
+   `- OpenSpec tasks: 1.1, 1.2` under `## Acceptance criteria`, or list it in the plan report under
+   `## OpenSpec tasks not built` as `- <id>: <reason>` (already in the code, cited; out of scope, and why; folded
+   into another task). A task may be named by more than one package; it counts as built once all of them are done.
+   `python -I .fyzxsflow/package/engine/openspec_intake.py check --run <run> --stage plan` passes.
+7. **Check:** `python -I .fyzxsflow/package/engine/waves.py check --run <run>` and
    `python -I .fyzxsflow/package/engine/ac_trace.py --run <run>` pass, and `python -I
    .fyzxsflow/package/engine/checks.py citations <run>/work-packages/*.md <run>/reports/build-coordinator.plan.md`
    exits 0.
