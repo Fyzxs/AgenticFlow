@@ -152,10 +152,11 @@ class RunTests(TempRepo):
         self.assertIn("may hand over the tester's work", (r / "ledger.md").read_text(encoding="utf-8"))
         for note in ("act as the tester too", "skip the tester for this one", "write the tests the tester would"):
             self.assertIn("FyzxsFlow reminder", run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role",
-                                                    "implementer", "--note", note)[1], note)
+                                                    "implementer", "--reason", "test", "--note", note)[1], note)
         for note in ("the tester runs separately", "don't write the tester's tests; the tester is dispatched next",
                      "as the tester runs separately, keep the scope tight"):
-            code, out = run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer", "--note", note)
+            code, out = run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer", "--reason", "test",
+                            "--note", note)
             self.assertEqual(code, 0, f"{note}: {out}")
             self.assertNotIn("reminder", out, note)
         self.assertNotIn("reminder", run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "tester",
@@ -166,6 +167,50 @@ class RunTests(TempRepo):
         self.assertEqual(code, 0, out)
         self.assertIn("WP-01.validator.tester.md", (r / "dispatch" / (re.search(r"dispatch=(\S+)", out).group(1) + ".md")).read_text(encoding="utf-8"))
         self.assertEqual(run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "tester", "--target", "x")[0], 2)
+
+    def test_a_third_rework_needs_a_reason(self):
+        r = self.new_run()
+        self.write_package(r, "WP-01-api-sort-field", "api", "the sort field", "building")
+        step = ("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer")
+        for _ in range(3):  # the first pass and two rework rounds
+            self.assertEqual(run(*step)[0], 0)
+        code, out = run(*step)
+        self.assertEqual(code, 3, out)
+        self.assertIn("dispatched 3 times (2 rework rounds; the cap is 2)", out)
+        self.assertEqual(len(list((r / "dispatch").glob("*.md"))), 3)  # nothing written
+        self.assertEqual(run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "tester")[0], 0)  # its own count
+        code, out = run(*step, "--reason", "owner: one more try")
+        self.assertEqual(code, 0, out)
+        self.assertIn("past a refusal: owner: one more try", (r / "ledger.md").read_text(encoding="utf-8"))
+
+    def test_a_validator_is_not_spent_on_a_malformed_report(self):
+        r = self.new_run()
+        self.write_package(r, "WP-01-api-sort-field", "api", "the sort field", "building")
+        did = re.search(r"dispatch=(\S+)", run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role",
+                                               "implementer")[1]).group(1)
+        (self.root / "src").mkdir()
+        (self.root / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+        rep = r / "reports" / "WP-01.implementer.md"
+        body = ("## Changed files\n- x\n## Flag\n- x\n## Contract\n- x\n## Assumptions\n- none\n## Docs drift\n- none\n"
+                "## Done-check result\n- pass\n## Risks\n- none\n")
+        rep.write_text("---\nagent: implementer\nresult: finished\ndispatch: WP-01-implementer-0\n---\n"
+                       "## Acceptance criteria\n| Criterion | Status | Evidence |\n|---|---|---|\n"
+                       "| WP-01.1 | met | src/a.py:9 |\n| **WP-01.2** sorts | met | src/a.py:1 |\n" + body, encoding="utf-8")
+        step = ("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "validator", "--target", "implementer")
+        code, out = run(*step)
+        self.assertEqual(code, 3, out)
+        for text in ("result: 'finished' is not one of done, partial, failed", "WP-01.1 is met, but its evidence",
+                     "criteria row starts with 'WP-01.2", "is not a dispatch of this step", "Send it back to the implementer"):
+            self.assertIn(text, out)
+        self.assertEqual(run("checks.py", "report", str(rep))[0], 1)  # what the author runs before handing back
+        self.assertEqual(run(*step, "--reason", "owner: go on")[0], 0)
+        rep.write_text(f"---\nagent: implementer\nresult: done\ndispatch: {did}\n---\n"
+                       "## Acceptance criteria\n| Criterion | Status | Evidence |\n|---|---|---|\n"
+                       "| WP-01.1 | met | src/a.py:1 |\n" + body, encoding="utf-8")
+        code, out = run("checks.py", "report", str(rep))
+        self.assertEqual(code, 0, out)
+        code, out = run(*step)
+        self.assertEqual(code, 0, out)
 
     def test_packages_gives_readable_review_name_and_position(self):
         r = self.new_run()
@@ -510,8 +555,11 @@ class ReportCheckTests(TempRepo):
         report = self.root / "WP-01.implementer.md"
         text = (TEMPLATES / "run" / "report.md").read_text(encoding="utf-8").replace("<agent name>", "implementer")
         text = text.replace("| WP-01.1 | met | ... |", "| WP-01.1 | met | `src/a.cs:3` |")
+        text = re.sub(r"^result: .*$", "result: done", text, flags=re.M)
+        (self.root / "src").mkdir()
+        (self.root / "src" / "a.cs").write_text("// line\n" * 3, encoding="utf-8")
         report.write_text(text, encoding="utf-8")
-        code, out = run("checks.py", "report", str(report))
+        code, out = run("checks.py", "report", str(report), cwd=self.root)
         self.assertEqual(code, 0, out)
         report.write_text(text.replace("## Docs drift", "## Notes").replace("`src/a.cs:3`", ""), encoding="utf-8")
         code, out = run("checks.py", "report", str(report))
@@ -905,6 +953,22 @@ class AcTraceTests(TempRepo):
         code, out = run("ac_trace.py", "--run", str(r), "--require-evidence")
         self.assertEqual(code, 1)
         self.assertIn("AC-2 is marked not met by WP-01.validator.implementer.md", out)
+
+    def test_a_validators_partial_waits_for_a_validators_met(self):
+        r = self.setup_run()
+        (self.root / "src").mkdir()
+        (self.root / "src" / "Mapper.cs").write_text("// line\n" * 10, encoding="utf-8")
+        rows = "| AC-1 | met | src/Mapper.cs:1 |\n| AC-2 | met | src/Mapper.cs:2 |\n| WP-01.1 | met | src/Mapper.cs:3 |"
+        for name, text in (("implementer", rows), ("validator.implementer", "| AC-2 | partial | its test comes next |"),
+                           ("tester", "| AC-2 | met | src/Mapper.cs:4 |")):
+            (r / "reports" / f"WP-01.{name}.md").write_text(REPORT.format(rows=text), encoding="utf-8")
+        code, out = run("ac_trace.py", "--run", str(r), "--require-evidence")
+        self.assertEqual(code, 1, out)  # the authors' own met never clears it
+        self.assertIn("AC-2 is marked partial by WP-01.validator.implementer.md", out)
+        (r / "reports" / "WP-01.validator.tester.md").write_text(
+            REPORT.format(rows="| AC-2 | met | src/Mapper.cs:4 |"), encoding="utf-8")
+        code, out = run("ac_trace.py", "--run", str(r), "--require-evidence")
+        self.assertEqual(code, 0, out)
 
 
 class DocsCheckTests(TempRepo):

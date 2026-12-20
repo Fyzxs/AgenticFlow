@@ -20,6 +20,9 @@ independent.
   with that model (on Claude Code, the Agent tool's `model` parameter), log a ledger line, and record an
   `escalation` finding naming the agent and both tiers. If it is already `deep` (`capped=yes`), gate to
   the owner instead of retrying.
+- **The Validator escalates too.** When a later Validator, a reviewer, the Runner or the owner finds a `major` that a
+  Validator passed, dispatch that package's remaining Validators one tier up (`models.py validator --up 1`) and
+  record an `escalation` finding naming `validator` and the miss.
 - **Owner overrides** ("use Fable for the reviews") apply to this run only; note them in the ledger.
 - **Record the model on every report.** As each agent returns (validators and reviewers too), run
   `python -I .fyzxsflow/package/engine/run.py stamp <report> --agent <agent> --host <host>`, adding the `--up N` it
@@ -45,6 +48,8 @@ independent.
 - Review or Prove `major` findings, Runner failures classified `code`, and Gate Analyst `kick-back`
   results go back to Build, to the package that owns the file; `correct` results go to that package's
   Implementer for one mechanical pass. **At most 2 rounds**, then gate to the owner with the remaining findings.
+  `run.py dispatch` counts them per package and role and refuses the third; `--reason "<why>"` is for the owner's
+  words, or a re-dispatch that isn't rework.
 - Reviewers mark each finding's **Goes to**: `build <WP-nn>` goes back to Build as above; `owner` (an
   `owner-decision`, even a major) goes to the next owner pause, never to Build; `optional`, `learn` and `record`
   go to the Curator.

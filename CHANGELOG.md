@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.1 (2026-12-20)
+From measuring two real runs (875 transcripts): half the tokens went to validators and build coordinators, and most of
+the cost was context carried from call to call. This is Release A of
+[`docs/token-reduction-plan.md`](docs/token-reduction-plan.md).
+- **The Validator runs on the `standard` tier** (Sonnet on Claude Code), by the owner's decision. When a reviewer, the
+  Runner, the owner or a later Validator finds a major that a Validator passed, that package's remaining Validators
+  go up a tier.
+- **Dispatched agents no longer load tools they never use** (Claude Code). Install writes `disallowedTools`: `Skill`
+  for every dispatched agent, `Agent` for those that start no others, and a project's own list from `config.json` →
+  `agents.deny_tools` (MCP servers, `PowerShell`). Checked live in a bare project with `PowerShell` and one MCP server
+  listed: a validator or implementer starts at about 13K tokens instead of 25K, and still has `Bash` and `Monitor`.
+- **The Build Coordinator's cache lasts an hour** (Claude Code), so waiting on an agent doesn't rewrite its context.
+- **A malformed report goes back to its author, not to a Validator.** `checks.py report` now also checks criteria
+  rows, evidence that doesn't resolve, the `result:` line, the dispatch id and citations; every agent runs it last,
+  and `run.py dispatch --role validator` refuses (exit 3) a report that fails it, citations aside. Validators stop
+  checking form and polishing reports.
+- **The 2-round rework cap is enforced.** `run.py dispatch` refuses a maker's or tester's third rework. `--reason`
+  goes past this or the form check, and is logged.
+- **A run doesn't start on a stale base.** `run.py new` fetches the base branch and refuses (exit 3) when origin has
+  newer commits; `--allow-stale-base "<owner's words>"` starts anyway. Offline, it says the base wasn't checked.
+- **A lane can write inside the folders its scope names.** The trailing `/` was dropped when the plan was read, and
+  the leading dot of `.github/` and `.claude/` when a path was checked, so both were refused.
+- **A Validator's `partial` no longer refutes a criterion for good:** a Validator's later `met` settles it.
+
 ## 0.7.0 (2026-12-04)
 - **OpenSpec changes as input: `/flow-openspec <change>`** (or `/flow` with an OpenSpec change id or path). The
   change folder becomes the request. `engine/openspec_intake.py parse` reads the proposal, spec deltas, design and

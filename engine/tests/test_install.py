@@ -54,6 +54,42 @@ class InstallTests(unittest.TestCase):
         installed = json.loads((self.root / ".fyzxsflow/package/INSTALLED.json").read_text(encoding="utf-8"))
         self.assertEqual(installed["hosts"], ["claude", "copilot"])
 
+    def claude_head(self, agent):
+        text = (self.root / f".claude/agents/{agent}.md").read_text(encoding="utf-8")
+        return text.split("\n---\n", 1)[0] + "\n"
+
+    def test_claude_agents_go_without_tools_they_never_use(self):
+        self.assertEqual(self.install("--host", "claude", "--host", "copilot")[0], 0)
+        self.assertIn("\ndisallowedTools: Skill, Agent\n", self.claude_head("implementer"))
+        self.assertIn("\nmodel: sonnet\n", self.claude_head("validator"))
+        self.assertIn("\ndisallowedTools: Skill\n", self.claude_head("build-coordinator"))  # it dispatches
+        self.assertIn("\nexperimental:\n  cacheTtl: 1h\n", self.claude_head("build-coordinator"))
+        self.assertNotIn("cacheTtl", self.claude_head("validator"))
+        self.assertNotIn("disallowedTools", self.claude_head("orchestrator"))  # the main session keeps everything
+        for agent in (self.root / ".github/agents").glob("*.agent.md"):  # Claude Code fields never reach Copilot
+            head = agent.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+            self.assertNotIn("disallowedTools", head, agent.name)
+            self.assertNotIn("cacheTtl", head, agent.name)
+
+    def test_a_project_can_withhold_more_tools(self):
+        self.assertEqual(self.install("--host", "claude")[0], 0)
+        cfg = self.root / ".fyzxsflow/config.json"
+        template = ENGINE.parent / "templates/project/.fyzxsflow/config.json"
+        data = json.loads(template.read_text(encoding="utf-8"))  # what /fyzxsflow-init starts config.json from
+        self.assertEqual(data["agents"], {"deny_tools": []})
+        sync = ("--sync", "--host", "claude")
+        script = self.root / ".fyzxsflow/package/engine/install.py"
+        data["agents"]["deny_tools"] = ["PowerShell", "mcp__some-server"]
+        cfg.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.install(*sync, script=script)[0], 0)
+        self.assertIn("\ndisallowedTools: Skill, Agent, PowerShell, mcp__some-server\n", self.claude_head("tester"))
+        data["agents"]["deny_tools"] = "PowerShell"
+        cfg.write_text(json.dumps(data), encoding="utf-8")
+        code, out = self.install(*sync, script=script)
+        self.assertEqual(code, 0, out)
+        self.assertIn("agents.deny_tools must be a list", out)
+        self.assertIn("\ndisallowedTools: Skill, Agent\n", self.claude_head("tester"))
+
     def test_installs_package_and_both_hosts(self):
         code, out = self.install("--host", "claude", "--host", "copilot")
         self.assertEqual(code, 0, out)
@@ -64,7 +100,7 @@ class InstallTests(unittest.TestCase):
             self.assertTrue((pkg / rel).exists(), rel)
         self.assertFalse((pkg / "engine" / "tests").exists())
         self.assertEqual(list(pkg.rglob("__pycache__")), [])  # the install imports the installed engine: no bytecode
-        self.assertEqual(json.loads((pkg / "INSTALLED.json").read_text(encoding="utf-8"))["fyzxsflow"], "0.7.0")
+        self.assertEqual(json.loads((pkg / "INSTALLED.json").read_text(encoding="utf-8"))["fyzxsflow"], "0.7.1")
         self.assertTrue((self.root / ".claude/agents/implementer.md").exists())
         flow_cmd = (self.root / ".claude/commands/flow.md").read_text(encoding="utf-8")
         self.assertIn("Request: $ARGUMENTS", flow_cmd)

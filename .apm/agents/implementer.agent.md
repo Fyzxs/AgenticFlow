@@ -53,7 +53,8 @@ handed, so you load all of it and you imitate the system rather than your own pr
    Then check each acceptance criterion in turn and record its evidence (`path:line`, test name, or
    Runner summary). A criterion you cannot evidence is `not met`, never `met`.
 6. **Report.** Write `reports/WP-<n>.implementer.md` from `.fyzxsflow/package/templates/run/report.md`, with
-   every section under **Report must include** (`checks.py report <report>` fails a report that misses one).
+   every section under **Report must include**. Then run `python -I .fyzxsflow/package/engine/checks.py report
+   <report>` and fix what it lists until it exits 0.
 
 ## Scope rules
 - Touch only the files the package scopes. Anything else is a `scope-request` finding.

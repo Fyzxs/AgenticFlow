@@ -310,6 +310,21 @@ class LanesTests(ParallelBase):
                                input=json.dumps({**shell, "tool_input": {"command": cmd}}))
             self.assertEqual(p.returncode, code, f"{cmd}: {p.stderr}")
 
+    def test_a_lane_owns_the_folders_its_scope_names(self):
+        self.wp("WP-01", ["src/feature/", ".github/workflows/", "./docs/a.md"])
+        self.commit_all()
+        sys.path.insert(0, str(ENGINE))
+        import lane_resolve
+        import waves
+        scope = waves.parse(self.run / "work-packages" / "WP-01-x.md")["scope"]
+        info = {"root": str(self.root), "owns": scope}
+        for path, owned in (("src/feature/deep/new.py", True), (".github/workflows/ci.yml", True), ("docs/a.md", True),
+                            ("src/featured.py", False), ("github/workflows/ci.yml", False)):
+            self.assertEqual(lane_resolve.owns(info, self.root / path), owned, path)
+        self.wp("WP-02", ["src/feature"])  # the same folder, written without its slash, is still a clash
+        code, out = self.py("waves.py", "check", "--run", str(self.run))
+        self.assertIn("both change src/feature", out)
+
     def test_pr_mode_waits_for_the_owner_to_complete_a_group_pr(self):
         self.plan()
         bare = self.tmp / "remote.git"
@@ -636,6 +651,34 @@ class AzureLinkTests(unittest.TestCase):
 
 
 class RunWorktreeTests(ParallelBase):
+    def test_a_run_refuses_a_base_behind_origin(self):
+        self.commit_all("start")
+        remote, other = self.tmp / "remote.git", self.tmp / "other"
+        self.git("clone", "-q", "--bare", str(self.root), str(remote))
+        self.git("remote", "add", "origin", str(remote))
+        new = ("run.py", "new", "--source", "prompt", "--root", str(self.root), "--branch", "r1", "--ref")
+        code, out = self.py(*new, "level with origin")
+        self.assertEqual(code, 0, out)
+        self.git("switch", "-q", "main")
+        self.git("clone", "-q", str(remote), str(other))
+        (other / "new.txt").write_text("x", encoding="utf-8")
+        for args in (["add", "-A"], ["-c", "user.name=T", "-c", "user.email=t@x", "commit", "-qm", "newer"], ["push", "-q"]):
+            self.assertEqual(self.git(*args, cwd=other).returncode, 0)
+        new = (*new[:-2], "r2", "--ref")
+        code, out = self.py(*new, "stale one")
+        self.assertEqual(code, 3, out)
+        self.assertIn("HEAD is 1 commit(s) behind origin/main", out)
+        self.assertEqual(self.git("rev-parse", "--verify", "-q", "r2").returncode, 1)  # no branch was made
+        code, out = self.py(*new, "stale two", "--allow-stale-base", "owner: start here")
+        self.assertEqual(code, 0, out)
+        ledger = pathlib.Path(out.strip().splitlines()[-1]) / "ledger.md"
+        self.assertIn("behind origin/main (allowed: owner: start here)", ledger.read_text(encoding="utf-8"))
+        self.git("switch", "-q", "main")
+        self.git("remote", "set-url", "origin", str(self.tmp / "gone.git"))  # offline: said, never refused
+        code, out = self.py(*new[:-2], "r3", "--ref", "offline")
+        self.assertEqual(code, 0, out)
+        self.assertIn("the base was not checked", out)
+
     def test_a_run_gets_its_own_worktree_and_list_finds_it(self):
         (self.root / "README.md").write_text("x\n", encoding="utf-8")
         shutil.rmtree(self.root / ".fyzxsflow" / "runs")

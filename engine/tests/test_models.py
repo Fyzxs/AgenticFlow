@@ -42,11 +42,12 @@ class ModelTests(unittest.TestCase):
             self.assertRegex(f.read_text(encoding="utf-8"), r"\ntier: (deep|standard|fast)\n", f.name)
 
     def test_default_claude_mapping_and_inherit_for_copilot(self):
-        self.assertEqual(self.models("validator")[1], "model=opus tier=deep declared=deep escalated=no")
+        self.assertEqual(self.models("curator")[1], "model=opus tier=deep declared=deep escalated=no")
+        self.assertEqual(self.models("validator")[1], "model=sonnet tier=standard declared=standard escalated=no")
         self.assertEqual(self.models("implementer")[1], "model=sonnet tier=standard declared=standard escalated=no")
         self.assertEqual(self.models("fast-probe")[1], "model=haiku tier=fast declared=fast escalated=no")
         self.assertTrue(self.models("validator", "--host", "copilot")[1].startswith("model=inherit"))
-        self.assertIn("model: opus", self.fm(".claude/agents/validator.md"))
+        self.assertIn("model: opus", self.fm(".claude/agents/curator.md"))
         self.assertIn("model: haiku", self.fm(".claude/agents/fast-probe.md"))
         self.assertNotIn("model:", self.fm(".github/agents/validator.agent.md"))
 
@@ -55,22 +56,22 @@ class ModelTests(unittest.TestCase):
                          "model=sonnet tier=standard declared=fast escalated=yes")
         self.assertEqual(self.models("implementer", "--up", "1")[1],
                          "model=opus tier=deep declared=standard escalated=yes")
-        self.assertEqual(self.models("validator", "--up", "1")[1],
+        self.assertEqual(self.models("curator", "--up", "1")[1],
                          "model=opus tier=deep declared=deep escalated=no capped=yes")
 
     def test_project_map_overrides_and_sync_rewrites_host_files(self):
         (self.root / ".fyzxsflow/config.json").write_text(json.dumps({"models": {
             "claude": {"deep": "fable", "standard": "sonnet", "fast": ""},
             "copilot": {"deep": "gpt-x", "standard": "", "fast": ""}}}), encoding="utf-8")
-        self.assertEqual(self.models("validator")[1].split()[0], "model=fable")
+        self.assertEqual(self.models("curator")[1].split()[0], "model=fable")
         self.assertEqual(self.models("fast-probe")[1].split()[0], "model=inherit")
         code = subprocess.run([PY, "-I", str(self.root / ".fyzxsflow/package/engine/install.py"), "--sync", "--target",
                                str(self.root), "--host", "claude", "--host", "copilot"], capture_output=True, text=True)
         self.assertEqual(code.returncode, 0, code.stderr)
-        self.assertIn("model: fable", self.fm(".claude/agents/validator.md"))
+        self.assertIn("model: fable", self.fm(".claude/agents/curator.md"))
         self.assertNotIn("model:", self.fm(".claude/agents/fast-probe.md"))
-        self.assertIn("model: gpt-x", self.fm(".github/agents/validator.agent.md"))
-        self.assertNotIn("model:", self.fm(".fyzxsflow/package/agents/validator.agent.md"))  # canonical copy stays host-neutral
+        self.assertIn("model: gpt-x", self.fm(".github/agents/curator.agent.md"))
+        self.assertNotIn("model:", self.fm(".fyzxsflow/package/agents/curator.agent.md"))  # canonical copy stays host-neutral
 
     def test_list(self):
         code, out = self.models("--list")

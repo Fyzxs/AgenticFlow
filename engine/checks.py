@@ -7,9 +7,11 @@
       -> no run-local ids (F-12, AC-3, WP-04, WP-04.2) or run-folder paths in lines added to product code since
          the merge base with --base (committed or not). Exit 0 = clean, 1 = found.
   python -I .fyzxsflow/package/engine/checks.py report <report> [--agent <agent>]
-      -> the report has a `## ` section for every item its agent file lists under "Report must include" (items
-         marked "(if any)" are optional), and every criterion marked met has evidence. The agent comes from the
-         report's `agent:` frontmatter unless given. Exit 0 = complete, 1 = something missing (listed).
+      -> the report's form: a `## ` section for every item its agent file lists under "Report must include" (items
+         marked "(if any)" are optional), criteria rows ac_trace.py can read, evidence that resolves on every `met`,
+         a valid `result:`, the `dispatch:` id it was given, and its citations. The agent comes from the report's
+         `agent:` frontmatter unless given. Exit 0 = complete, 1 = something to fix (listed). An agent runs it as its
+         last step; `run.py dispatch --role validator` refuses a report that fails it (citations aside).
 
 Citations: a path with a folder must exist (from the repo root, else from the run folder the file is in); a bare
 file name is checked only when it exists at the root. Ranges must lie inside the file. `run.py stamp` runs the
@@ -168,8 +170,49 @@ def report_problems(report: pathlib.Path, agent: str = "") -> list:
     return problems
 
 
+RESULTS = {"validator": ("pass", "corrected", "fail")}
+MAKER_RESULTS = ("done", "partial", "failed")
+
+
+def form_problems(report: pathlib.Path, agent: str = "") -> list:
+    """What a script can see is wrong with a report, so no Validator is spent on it: report_problems, criteria rows
+    ac_trace can't read, `met` evidence that doesn't resolve, the result line and the dispatch id."""
+    import ac_trace  # noqa: E402  (same engine folder; imported here because run.py imports this module)
+    import run as engine  # noqa: E402
+    text = report.read_text(encoding="utf-8")
+    meta = engine.report_meta(text)
+    agent = agent or meta.get("agent", "")
+    problems = report_problems(report, agent) + engine.criteria_row_problems(text)
+    allowed = RESULTS.get(agent) or (MAKER_RESULTS if agent in (*engine.MAKERS, "tester") else ())
+    result = ((meta.get("result") or "").split() or [""])[0]
+    if allowed and result not in allowed:
+        problems.append(f"result: '{result}' is not one of {', '.join(allowed)}")
+    run = run_folder_of(report)
+    if run is None:
+        return problems
+    root = engine.repo_root(run) if HOME in run.resolve().parts else pathlib.Path.cwd()
+    for crit, status, evidence in ac_trace.REPORT_ROW.findall(ac_trace.strip_comments(text)):
+        evidence = evidence.strip()
+        if status.strip().lower() == "met" and evidence not in ("", "-", "—", "..."):
+            why = ac_trace.evidence_resolves(evidence, run, root, untracked=True)
+            if why is not None:
+                problems.append(f"{crit} is met, but its evidence doesn't resolve ({why})")
+    m = re.match(r"(WP-\d+)\.(.+)\.md$", report.name)
+    if m:
+        prefix = f"{m.group(1)}-{m.group(2).replace('.', '-')}-"
+        given = sorted(f.stem for f in (run / "dispatch").glob(f"{prefix}2*.md"))
+        if given and meta.get("dispatch") not in given:
+            problems.append(f"dispatch: '{meta.get('dispatch', '')}' is not a dispatch of this step (the last is "
+                            f"{given[-1]})")
+    return problems
+
+
 def cmd_report(args) -> int:
-    problems = report_problems(pathlib.Path(args.report), args.agent or "")
+    report = pathlib.Path(args.report)
+    run = run_folder_of(report)
+    import run as engine  # noqa: E402  (same engine folder)
+    root = engine.repo_root(run) if run is not None and HOME in run.resolve().parts else pathlib.Path.cwd()
+    problems = form_problems(report, args.agent or "") + [f"citation {p}" for p in citation_problems(report, root)]
     for p in problems:
         print(p)
     print(f"report: {'complete' if not problems else 'incomplete'} ({len(problems)} problems)")

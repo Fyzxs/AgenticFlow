@@ -77,7 +77,8 @@ def owns(info: dict, path) -> bool:
     if rel.startswith(".fyzxsflow/runs/"):
         return True
     for entry in info.get("owns") or []:
-        e = entry.strip().lstrip("./")
+        e = entry.strip()
+        e = e[2:] if e.startswith("./") else e  # only a leading "./": .github/ and .claude/ keep their dot
         if e.endswith("/") and rel.startswith(e):
             return True
         if rel == e.rstrip("/") or fnmatch.fnmatchcase(rel, e):

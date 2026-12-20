@@ -93,6 +93,9 @@ another way (another tool, a script, a redirect, a hand-run of what an engine sc
   and don't log a duplicate: `findings.py amend <F-n>` updates one, `findings.py resolve <F-n> --by <commit|F-n>`
   closes one. `--fixed` means the target itself was corrected, not that a fix is planned. Never write ids, ranges
   or fields by hand. A question only the owner can answer is `--kind owner-decision`; no other kind reaches them.
+- **Check your report before you hand back.** Your last step is
+  `python -I .fyzxsflow/package/engine/checks.py report <your report>`; fix what it lists and rerun until it exits 0.
+  A report it fails comes back to you: `run.py dispatch` won't start a Validator on it.
 - **Rework updates the report in place**: its criteria and change tables show the current state, not a
   history to reconcile.
 - **Criteria rows start with the bare id** (`AC-3`, `WP-02.1`) in the first cell; `ac_trace.py` reads nothing

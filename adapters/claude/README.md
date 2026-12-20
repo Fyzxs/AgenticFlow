@@ -6,7 +6,10 @@ How FyzxsFlow maps onto Claude Code. Claude Code is the host the flow has been t
 `engine/install.py --host claude` (also run after `apm install`) writes, from `.fyzxsflow/package/`:
 - `.claude/agents/<name>.md`: each agent, with `model:` set from its tier (`config.json` → `models.claude`)
   and the project's Learned entries from `.fyzxsflow/learned/<name>.md` appended (after any compacted
-  overlay from `.fyzxsflow/compacted/` is copied over the package file);
+  overlay from `.fyzxsflow/compacted/` is copied over the package file). Dispatched agents also get
+  `disallowedTools:` (`Skill`, `Agent` for those that start no others, and `config.json` → `agents.deny_tools`), and
+  the Build Coordinator `experimental.cacheTtl: 1h`, because it waits on its agents past the 5-minute cache. Claude
+  Code ignores that setting while a subscription draws on usage credits;
 - `.claude/commands/<prompt>.md`: `/flow`, `/fyzxsflow-init`, `/fyzxsflow-greenfield`, `/fyzxsflow-compact` and `/fyzxsflow-parallelize`, with the user's text as
   `$ARGUMENTS`;
 - `.claude/rules/fyzxsflow-working-agreement.md`: the always-on working agreement;

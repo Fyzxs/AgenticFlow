@@ -58,8 +58,8 @@ defect it catches, so the Validator, the reviewers and `ac_trace.py` can trust a
    evidence), and mark the criterion `not met`.
 8. **Sweep.** `python -I .fyzxsflow/package/engine/checks.py run-ids --base <default branch>` exits 0 (it covers new
    untracked files too). Each touched file keeps the line endings and encoding of its neighbours.
-9. **Report** (below), then `python -I .fyzxsflow/package/engine/checks.py citations reports/WP-<nn>.tester.md`
-   exits 0.
+9. **Report** (below), then `python -I .fyzxsflow/package/engine/checks.py report reports/WP-<nn>.tester.md`
+   exits 0 (it checks the citations too).
 
 ## Output
 - Test files, where and as the segment doc says they go.

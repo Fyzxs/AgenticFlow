@@ -18,6 +18,8 @@
    from its ledger. Otherwise create the run: `python -I .fyzxsflow/package/engine/run.py new --source <prompt|ado>
    --ref "<text or id>"` (an OpenSpec change: **OpenSpec runs**, `.fyzxsflow/package/agents/orchestrator/openspec.md`). It lands in `runs/active/` and switches to the run's own branch,
    `fyzxsflow/<run-id>`, cut from the current HEAD, recording `branch`, `base` and `base_branch` in `input.md`.
+   It fetches the base branch first and refuses (exit 3) when origin has newer commits: update the base, or ask the
+   owner; `--allow-stale-base "<their words>"` starts anyway.
    Pass `--stay` only when the owner asks to work on the current branch. Never commit run or product work to
    the base branch. Write the raw request to `input.md`.
 3. Post a heartbeat after every stage transition, and tell the owner each time you dispatch an agent that will

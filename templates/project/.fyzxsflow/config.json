@@ -22,6 +22,9 @@
       "auto": ""
     }
   },
+  "agents": {
+    "deny_tools": []
+  },
   "compare": {
     "enabled": false,
     "agents": [],

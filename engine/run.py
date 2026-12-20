@@ -72,6 +72,7 @@ The run folder layout is described in .fyzxsflow/package/context/run-folder.md.
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -121,6 +122,23 @@ def base_branch(root: pathlib.Path, given: str = "") -> str:
                      "branch the run's PR goes into)")
 
 
+def base_behind(root: pathlib.Path, base: str):
+    """(commits origin's copy of the base branch has that HEAD doesn't, note). Fetches that one branch first; with no
+    remote, no such branch there, or no connection, it can't tell: 0 and a note, never a refusal."""
+    if git(root, "remote", "get-url", "origin").returncode != 0:
+        return 0, ""
+    try:
+        fetched = subprocess.run(["git", "fetch", "-q", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}"],
+                                 cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 timeout=120, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except subprocess.TimeoutExpired:
+        return 0, f"couldn't fetch origin/{base} (timed out): the base was not checked"
+    if fetched.returncode != 0:
+        return 0, f"couldn't fetch origin/{base}: the base was not checked"
+    count = git(root, "rev-list", "--count", f"HEAD..refs/remotes/origin/{base}").stdout.strip()
+    return int(count or 0), ""
+
+
 def run_worktree(root: pathlib.Path, run_id: str, name: str, given: str = ""):
     """A new worktree beside the repo for this run, on its own branch from HEAD; the current checkout is untouched.
     Returns (the worktree's root, frontmatter lines, ledger note) or exits 2."""
@@ -163,6 +181,21 @@ def cmd_new(args) -> int:
     root = pathlib.Path(args.root).resolve()
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     run_id = f"{stamp}-{slug(args.ref)}"
+    base_note = ""
+    if git(root, "rev-parse", "-q", "--verify", "HEAD").returncode == 0:
+        base = base_branch(root, args.base_branch)
+        behind, base_note = base_behind(root, base)
+        if behind:
+            base_note = f"HEAD is {behind} commit(s) behind origin/{base}"
+            if not args.stay and not args.allow_stale_base:
+                print(f"refused: {base_note}. A run planned on an old base is planned again later. Update {base} "
+                      f"first (git pull --ff-only), or, when the owner wants this base, pass "
+                      f"--allow-stale-base \"<their words>\".", file=sys.stderr)
+                return 3
+            if args.allow_stale_base:
+                base_note += f" (allowed: {args.allow_stale_base})"
+        if base_note:
+            print(f"note: {base_note}")
     if args.worktree:
         root, meta, branch_note = run_worktree(root, run_id, args.branch, args.base_branch)
     run = root / HOME / "runs" / "active" / run_id
@@ -179,7 +212,7 @@ def cmd_new(args) -> int:
     (run / ".gitignore").write_text(RUN_GITIGNORE, encoding="utf-8", newline="\n")
     (run / "review-requests.md").write_text(REVIEW_REQUESTS, encoding="utf-8", newline="\n")
     (run / "ledger.md").write_text(LEDGER_HEADER, encoding="utf-8", newline="\n")
-    append(run, "run", "started", f"source={args.source}; {branch_note}")
+    append(run, "run", "started", f"source={args.source}; {branch_note}" + (f"; {base_note}" if base_note else ""))
     print(run)
     return 0
 
@@ -324,6 +357,28 @@ def reassigns(note: str, role: str) -> str:
     return ""
 
 
+MAX_REWORK = 2  # rework rounds per package and role before the owner decides
+
+
+def dispatch_refusal(run: pathlib.Path, args) -> list:
+    """Why this dispatch shouldn't start: a step already reworked MAX_REWORK times, or a Validator on a report a
+    script can see is malformed. --reason overrides both, and is logged."""
+    if args.role != "validator":
+        earlier = [f for f in (run / "dispatch").glob(f"{args.wp}-{args.role}-*.md")
+                   if re.search(r"-\d{8}-\d{6}-\d+$", f.stem)]
+        if len(earlier) > MAX_REWORK:
+            return [f"{args.wp} has had its {args.role} dispatched {len(earlier)} times ({len(earlier) - 1} rework "
+                    f"rounds; the cap is {MAX_REWORK}). Stop the package and gate to the owner with what is still open"]
+        return []
+    report = run / "reports" / f"{args.wp}.{args.target}.md"
+    if not report.exists() or report_meta(report.read_text(encoding="utf-8")).get("author") == "owner":
+        return []
+    import checks  # noqa: E402  (same engine folder)
+    problems = checks.form_problems(report, args.target)
+    return problems and [f"reports/{report.name} isn't ready for a Validator. Send it back to the {args.target} "
+                         f"(continue the same agent when it has just returned), never fix it yourself:", *problems]
+
+
 def cmd_dispatch(args) -> int:
     """One file per dispatch, written by the engine from the package, so a dispatch prompt never re-states (or
     re-draws) a role: the agent reads its own agent file and this, nothing hand-written."""
@@ -335,6 +390,14 @@ def cmd_dispatch(args) -> int:
     if (args.role == "validator") != bool(args.target):
         print("--target names the agent a validator checks, and only a validator", file=sys.stderr)
         return 2
+    refusal = dispatch_refusal(run, args)
+    if refusal and not args.reason.strip():
+        print(f"refused: {refusal[0]}", file=sys.stderr)
+        for problem in refusal[1:]:
+            print(f"  - {problem}", file=sys.stderr)
+        print("To dispatch anyway (the owner said so, or this isn't rework): --reason \"<why>\"; it is logged.",
+              file=sys.stderr)
+        return 3
     handoffs = [(other, clause) for other in ROLE_WORDS[args.role] if (clause := reassigns(args.note, other))]
     wp_file = run / "work-packages" / f"{match[0]['stem']}.md"
     text = wp_file.read_text(encoding="utf-8")
@@ -367,7 +430,8 @@ def cmd_dispatch(args) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8", newline="\n")
     seen = "".join(f"; the note may hand over the {o}'s work: \"{c}\"" for o, c in handoffs)
-    append(run, "build", "started", f"dispatch {did}: {args.role} on {match[0]['stem']}{seen}")
+    append(run, "build", "started", f"dispatch {did}: {args.role} on {match[0]['stem']}{seen}"
+           + (f"; past a refusal: {args.reason.strip()}" if refusal else ""))
     print(f"dispatch={did}")
     print(f"prompt: Read {rel(out)} and follow it.")
     for other, clause in handoffs:
@@ -999,6 +1063,8 @@ def main(argv=None) -> int:
     nb.add_argument("--stay", action="store_true", help="work on the current branch (only when the owner asks)")
     nb.add_argument("--worktree", action="store_true",
                     help="give the run its own worktree beside the repo, so several runs can be in flight at once")
+    n.add_argument("--allow-stale-base", default="", metavar="WHY",
+                   help="start although origin has newer commits on the base branch (the owner's words)")
     n.add_argument("--base-branch", default="", help="the branch the run's PR goes into (default: the current branch; "
                    "from a detached HEAD, the remote's default branch)")
     l = sub.add_parser("log")
@@ -1017,6 +1083,7 @@ def main(argv=None) -> int:
     dp.add_argument("--target", help="validator only: the agent whose output it checks")
     dp.add_argument("--worktree", help="the lane the agent works in")
     dp.add_argument("--note", default="", help="extra context; never another role's work")
+    dp.add_argument("--reason", default="", help="dispatch past a refusal (the rework cap, a malformed report); logged")
     st = sub.add_parser("stamp")
     st.add_argument("report"); st.add_argument("--agent", required=True)
     st.add_argument("--host", default="claude", choices=["claude", "copilot"])

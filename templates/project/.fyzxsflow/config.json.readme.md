@@ -15,6 +15,7 @@ Sections:
 - [`review`](#review): when the flow pauses for you
 - [`steps`](#steps): optional steps switched off, and opt-in steps switched on
 - [`models`](#models): which model each tier runs on
+- [`agents`](#agents): tools the flow's agents go without
 - [`compare`](#compare): model compare, which tests whether a cheaper tier is good enough
 - [`docs`](#docs): which hosts get doc pointers, and an optional context-pack size limit
 - [`build`](#build): how many work packages build in parallel
@@ -205,13 +206,28 @@ model.
 
 | Tier | Agents |
 |---|---|
-| `deep` | orchestrator, build-coordinator, validator, curator, repo-cartographer, design-reader, greenfield-architect, code-indicator, e2e-investigator, reviewer-architecture, reviewer-large, reviewer-security, reviewer-iac |
-| `standard` | work-summarizer, build-test-runner, implementer, tester, http-generator, e2e-implementer, e2e-tester, iac-implementer, gate-analyst, docs-gardener, pr-producer, pr-reviewer, reviewer-narrow, reviewer-feature-flag |
+| `deep` | orchestrator, build-coordinator, curator, repo-cartographer, design-reader, greenfield-architect, code-indicator, e2e-investigator, reviewer-architecture, reviewer-large, reviewer-security, reviewer-iac |
+| `standard` | work-summarizer, build-test-runner, implementer, tester, validator, http-generator, e2e-implementer, e2e-tester, iac-implementer, gate-analyst, docs-gardener, pr-producer, pr-reviewer, reviewer-narrow, reviewer-feature-flag |
 | `fast` | none |
 
 After editing, regenerate the host agent files:
 `python -I .fyzxsflow/package/engine/install.py --sync --target . --host claude` (or `--host copilot`).
 `python -I .fyzxsflow/package/engine/models.py --list --host claude` shows what each agent resolves to.
+
+## agents
+
+Claude Code only. Every tool definition is loaded into every agent and re-read on each of its calls, so tools no
+flow agent needs are a steady cost. Install already withholds `Skill` from every dispatched agent, and `Agent` from
+those that never start others. List more here:
+
+```json
+"agents": { "deny_tools": ["PowerShell", "mcp__some-server"] }
+```
+
+- `mcp__<server>` withholds a whole MCP server. Keep a browser server if your makers check their work in one.
+- Add `PowerShell` only when everyone on the project has Git Bash, or agents on Windows lose their shell.
+- The main session (the orchestrator) keeps every tool.
+- Default `[]`. Regenerate the host agent files after editing, as under [`models`](#models).
 
 ## compare
 

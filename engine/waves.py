@@ -69,7 +69,7 @@ def parse(path: pathlib.Path) -> dict:
     scope = set()
     for line in section(text, "Scope").splitlines():
         if re.match(r"^\s*-\s*(create|change|derived)\s*:", line):
-            scope.update(t.strip().rstrip("/") for t in BACKTICK.findall(line) if "..." not in t)
+            scope.update(t.strip() for t in BACKTICK.findall(line) if "..." not in t)  # a folder keeps its "/"
     reasons = {}
     for line in section(text, "Series reasons").splitlines():
         m = re.match(r"^\s*-\s*(WP-\d+)\s*:\s*([a-z ]+?)\s*(?:—|-|:|$)", line)
@@ -249,7 +249,8 @@ def check_detail(run: pathlib.Path) -> dict:
                 continue
             pa, pb = [by_id[x] for x in members[a]], [by_id[x] for x in members[b]]
             either_done = a in finished or b in finished  # a done (or held) group doesn't build now
-            shared = sorted({f for p in pa for f in p["scope"]} & {f for p in pb for f in p["scope"]})
+            shared = sorted({f.rstrip("/") for p in pa for f in p["scope"]} &
+                            {f.rstrip("/") for p in pb for f in p["scope"]})
             if shared:
                 text = (f"groups {a} and {b} may build at the same time but both change {', '.join(shared)}: "
                         "make one depend on the other (reason: same file), or move that edit to an "

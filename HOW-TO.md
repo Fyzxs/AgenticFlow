@@ -457,8 +457,8 @@ Each agent declares a tier, never a model name. Out of the box:
 
 | Tier | Agents | Claude Code | Copilot |
 |---|---|---|---|
-| `deep` | orchestrator, build-coordinator, validator, curator, repo-cartographer, design-reader, greenfield-architect, code-indicator, e2e-investigator, reviewer-architecture, reviewer-large, reviewer-security, reviewer-iac | `opus` | inherit |
-| `standard` | work-summarizer, build-test-runner, implementer, tester, http-generator, e2e-implementer, e2e-tester, iac-implementer, gate-analyst, docs-gardener, pr-producer, pr-reviewer, reviewer-narrow, reviewer-feature-flag | `sonnet` | inherit |
+| `deep` | orchestrator, build-coordinator, curator, repo-cartographer, design-reader, greenfield-architect, code-indicator, e2e-investigator, reviewer-architecture, reviewer-large, reviewer-security, reviewer-iac | `opus` | inherit |
+| `standard` | work-summarizer, build-test-runner, implementer, tester, validator, http-generator, e2e-implementer, e2e-tester, iac-implementer, gate-analyst, docs-gardener, pr-producer, pr-reviewer, reviewer-narrow, reviewer-feature-flag | `sonnet` | inherit |
 | `fast` | none | `haiku` | inherit |
 | `auto` | none | inherit | inherit |
 

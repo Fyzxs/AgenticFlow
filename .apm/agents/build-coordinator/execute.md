@@ -44,6 +44,10 @@ step (validator, Runner, contract checks, tracing) is the same either way.
    <agent>] --worktree <lane>` writes the dispatch file, and the subagent's whole prompt is the line it prints
    ("Read <file> and follow it."). Never write a dispatch prompt by hand, and never hand one role's criteria to
    another: the implementer and the tester are always separate dispatches. A `--note` adds context only.
+   It refuses (exit 3) a validator on a report whose form is wrong: send the report back to its author with the
+   lines it printed, never fix it yourself. It also refuses a step's third rework: stop that package and return it
+   for the owner. `--reason "<why>"` goes past either and is logged: use it when a re-dispatch isn't rework (a
+   granted scope, a step that was blocked), or on the owner's words.
    1. `python -I .fyzxsflow/package/engine/run.py package-status <run> --wp <WP-nn> --status building`;
       `python -I .fyzxsflow/package/engine/run.py log <run> build started "<stem>: implementer"`;
    2. `implementer` (`iac-implementer`, with the IaC context pack, for pipelines and infrastructure), given the

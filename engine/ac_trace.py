@@ -13,8 +13,9 @@ Plan check fails when:
   - a package says `not-required` while neither the project policy (.fyzxsflow/feature-flags.md
     "Policy: not-required") nor the brief (`flags: not-required`) allows it.
 Delivery check also fails when a criterion (brief AC-n or package WP-xx.n) has no report row marking it
-"met" with evidence that resolves, or when any Validator report (reports/*.validator.*.md) marks it not met or
-partial: the checker's verdict wins over the author's. Evidence resolves when it names at least one of:
+"met" with evidence that resolves, or when any Validator report (reports/*.validator.*.md) marks it not met: the
+checker's verdict wins over the author's. A Validator's "partial" means not yet: it blocks until a Validator's own
+row marks the criterion met with evidence that resolves. Evidence resolves when it names at least one of:
   - `path:line` (or `path:line-line`) for a file that exists, relative to the repo root, with that many lines;
   - a Runner summary (`runner/<invocation>.json`, relative to the run) whose result is pass;
   - a test, written `test <Name>` or test `<Name>`, whose name appears in a tracked source file;
@@ -93,9 +94,10 @@ def strip_comments(text: str) -> str:
     return re.sub(r"<!--.*?-->", "", text, flags=re.S)
 
 
-def name_in_repo(root: pathlib.Path, name: str) -> bool:
+def name_in_repo(root: pathlib.Path, name: str, untracked: bool = False) -> bool:
     if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=root, capture_output=True).returncode == 0:
-        found = subprocess.run(["git", "grep", "-q", "-w", "-F", name, "--", ".", f":(exclude){HOME}"],
+        also = ["--untracked"] if untracked else []
+        found = subprocess.run(["git", "grep", "-q", *also, "-w", "-F", name, "--", ".", f":(exclude){HOME}"],
                                cwd=root, capture_output=True)
         return found.returncode == 0
     for dirpath, dirnames, filenames in os.walk(root):  # not a git repo: a bounded scan of source files
@@ -110,8 +112,9 @@ def name_in_repo(root: pathlib.Path, name: str) -> bool:
     return False
 
 
-def evidence_resolves(evidence: str, run: pathlib.Path, root: pathlib.Path):
-    """None when some piece of the evidence checks out, else why none did."""
+def evidence_resolves(evidence: str, run: pathlib.Path, root: pathlib.Path, untracked: bool = False):
+    """None when some piece of the evidence checks out, else why none did. untracked: a test in a file not added to
+    git yet counts too (a report checked before its package is committed)."""
     tried = []
     for m in PATH_LINE.finditer(evidence):
         f = root / m.group(1)
@@ -208,24 +211,31 @@ def check(run: pathlib.Path, require_evidence: bool, root: pathlib.Path = None):
     deferred_acs = {a for a in served if a not in live_served}
 
     if require_evidence:
-        met, unresolved, refuted = {}, {}, {}
+        met, unresolved, refuted, partial, confirmed = {}, {}, {}, {}, set()
         reports = sorted((run / "reports").glob("*.md")) if (run / "reports").is_dir() else []
         for r in reports:
             is_validator = ".validator." in r.name
             for crit, status, evidence in REPORT_ROW.findall(strip_comments(r.read_text(encoding="utf-8"))):
                 crit, status, evidence = crit.upper(), status.strip().lower(), evidence.strip()
-                if is_validator and status in ("not met", "partial"):
+                if is_validator and status == "not met":
                     refuted[crit] = r.name
+                elif is_validator and status == "partial":
+                    partial[crit] = r.name
                 if status != "met" or evidence in ("", "-", "..."):
                     continue
                 why = evidence_resolves(evidence, run, root)
                 if why is None:
                     met[crit] = r.name
+                    if is_validator:
+                        confirmed.add(crit)
                 else:
                     unresolved.setdefault(crit, f"{r.name}: '{evidence[:80]}' ({why})")
         for crit in sorted((brief_acs | {c.upper() for c in package_criteria}) - deferred_acs - deferred_crits):
             if crit in refuted:
                 problems.append(f"{crit} is marked not met by {refuted[crit]} (a Validator's verdict wins)")
+            elif crit in partial and crit not in confirmed:
+                problems.append(f"{crit} is marked partial by {partial[crit]}: it needs a Validator's row marking "
+                                "it met")
             elif crit not in met:
                 problems.append(f"{crit} has no report marking it met with evidence that resolves"
                                 + (f": {unresolved[crit]}" if crit in unresolved else ""))

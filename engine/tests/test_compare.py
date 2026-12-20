@@ -71,7 +71,7 @@ class CompareTests(unittest.TestCase):
         self.config(enabled=True)
         self.assertEqual(self.cmp("should", "--run", str(self.run_dir), "--agent", "implementer")[1],
                          "shadow=yes model=haiku tier=fast")
-        self.assertEqual(self.cmp("should", "--run", str(self.run_dir), "--agent", "validator")[1],
+        self.assertEqual(self.cmp("should", "--run", str(self.run_dir), "--agent", "curator")[1],
                          "shadow=yes model=sonnet tier=standard")
         self.assertIn("no-lower-tier", self.cmp("should", "--run", str(self.run_dir), "--agent", "fast-probe")[1])
 
