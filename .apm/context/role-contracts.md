@@ -56,8 +56,11 @@ another way (another tool, a script, a redirect, a hand-run of what an engine sc
 - **Pull requests:** the Orchestrator opens, pushes, updates and publishes them through the engine (`lanes.py pr`
   for a PR group's PR into the run branch, `pr.py` for the run branch's roll-up PR into the default branch). The PR
   Producer writes every description they carry (the roll-up's, each group's body, every update) and writes and
-  posts the flow's PR comments and thread replies through `pr.py comment`, which prefixes `Agent AI Finding:`. Only
-  the owner completes a PR; no agent merges, completes or sets auto-complete on one.
+  posts the flow's PR comments and thread replies through `pr.py comment`, which prefixes `Agent AI Finding:`. The
+  owner completes PRs. The Orchestrator alone may complete one, and only when the owner has told it to, through
+  `lanes.py complete` (a group PR into the run branch; a standing instruction covers these) or `pr.py complete` (the
+  roll-up into the default branch; needs words that name that PR or say to merge to main). Every other agent never
+  merges, completes or sets auto-complete on a PR, and nobody uses raw `gh pr merge` or `az repos pr complete`.
 
 ## Rules for every role
 - **Work in the worktree your dispatch names.** Before anything else, run `git rev-parse --show-toplevel` and

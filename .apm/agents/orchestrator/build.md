@@ -50,7 +50,15 @@ the owner asks to run beside another) is worked entirely from its own worktree.
 ## Pull requests
 With the `pr` step on, every PR group has its own PR **into the run branch**, and the run branch reaches the default
 branch in **one roll-up PR**. A draft means work in progress; a published PR means done and waiting on the owner's
-approval. The owner completes every PR: the flow never completes, merges or sets auto-complete on one.
+approval. The owner completes PRs. The flow completes one only when the owner has instructed it to, through
+`lanes.py complete --run <run> --group <g> --reason "<their words>"` (a group PR into the run branch; a standing
+instruction covers every group PR) or `pr.py complete --run <run> --reason "<their words>"` (the roll-up into the
+default branch: only words that name that PR or say to merge to main cover it, and `ship-check` must say `ready=yes`).
+Both refuse, changing nothing, unless the PR is published, open, mergeable, its checks are green and its head is the
+local branch's head; they make a normal merge commit and never auto-complete, bypass policies, squash or delete a
+branch. Then commit the run folder (`run.py checkpoint`: the completion's ledger line would block the pull),
+`lanes.py refresh` reads the completed state and pulls the merge, and `lanes.py close` removes the lane. Without an
+instruction, wait for the owner as before.
 - **Authorised by** the profile's `Opening a PR: pre-authorised`, which covers the whole PR life: pushing the run's
   branch and lane branches, opening the drafts, updating them, publishing them when they are done, and the flow's
   comments. When it says `gated`, ask the owner once, at the run's first product commit: "Open draft PRs as the

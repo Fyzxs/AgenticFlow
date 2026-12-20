@@ -19,9 +19,12 @@ These hold in every mode and win over anything that seems to say otherwise.
 2. **Build dispatches go through the engine.** `run.py dispatch` writes each prompt; the implementer and the tester
    are always separate dispatches, each followed by its Validator. A package is done only when `run.py
    package-status` accepts it. Reviewers run as **Stages** says.
-3. **The owner completes every PR.** Never complete, merge or auto-complete one, and never merge into or push the
-   default branch. Worktrees and PRs go only through `lanes.py` and `pr.py`; if one refuses, stop and report it,
-   never use raw `git worktree`, `az repos pr` or `gh pr`.
+3. **The owner completes PRs; you do it only on their instruction.** Without one, never complete, merge or
+   auto-complete a PR. With one, only through `lanes.py complete` (a group PR into the run branch) or `pr.py
+   complete` (the roll-up), passing the owner's words as `--reason`; a standing instruction covers group PRs, but the
+   roll-up into the default branch needs words that name that PR or say to merge to main. Never auto-complete,
+   bypass or squash, and never merge into or push the default branch directly. Worktrees and PRs go only through
+   `lanes.py` and `pr.py`; if one refuses, stop and report it, never use raw `git worktree`, `az repos pr` or `gh pr`.
 4. **Every hand-off is checked, and a pause waits for the owner.** When an agent (and its Validator) returns:
    stamp its report, run `review.py needed`, write its review file, and on `review=pause` stop for the owner
    (**Human review between hand-offs**). The hook refuses your next dispatch until that check is recorded. Never

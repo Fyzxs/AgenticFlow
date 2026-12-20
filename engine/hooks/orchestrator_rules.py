@@ -389,8 +389,40 @@ def review_gate(payload: dict, scoped: bool):
 
 # ---------------------------------------------------------------- the never-list (every role, both hosts: blocks)
 
-NEVER_PR = ("lanes.py and pr.py open, push, update and publish PRs; the owner completes every PR. Ask the "
-            "orchestrator, which runs them.")
+NEVER_PR = ("lanes.py and pr.py open, push, update and publish PRs, and the orchestrator completes one with "
+            "`lanes.py complete` (a group PR) or `pr.py complete` (the roll-up) only when the owner has said to. "
+            "Ask the orchestrator, which runs them.")
+NEVER_COMPLETE_SUB = ("`{}`: only the orchestrator completes a PR, and only on the owner's instruction; no other "
+                      "agent does. Report that the PR is ready and stop.")
+
+
+NESTED_SHELLS = {"bash", "sh", "zsh", "pwsh", "powershell", "cmd", "eval", "iex", "invoke-expression"}
+
+
+def engine_complete(command: str) -> str:
+    """'lanes.py complete' or 'pr.py complete' when a command runs the engine's PR completion, else ''. Sees through
+    backslash paths, line continuations, a variable holding the script path, $(...) and a nested shell's command
+    string; text that only mentions the command (a commit message, a finding) doesn't count. It catches how the
+    command is ordinarily written, not a script made to hide it."""
+    text = re.sub(r"[\\`]\r?\n[ \t]*", " ", command)
+    text = re.sub(r"\\(?=[\w.])", "/", text)  # a PowerShell path; shlex would drop the backslashes
+    scripts = re.findall(r"(?<![\w-])(lanes|pr)\.py\b", text.lower())
+    for words in never_segments(text):
+        words = [w.strip("'\"") for w in words]
+        for i, w in enumerate(words[:-1]):
+            if [a for a in words[i + 1:] if not a.startswith("-")][:1] != ["complete"]:
+                continue
+            m = re.search(r"(?:^|/|^\$.*)(lanes|pr)\.py$", w.lower())
+            if m or (w.startswith("$") and scripts):
+                return f"{m.group(1) if m else scripts[0]}.py complete"
+        if words and words[0].replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe") in NESTED_SHELLS:
+            for w in words[1:]:
+                if " " in w and engine_complete(w):
+                    return engine_complete(w)
+    for inner in re.findall(r"\$\(([^()]*)\)", text):
+        if engine_complete(inner):
+            return engine_complete(inner)
+    return ""
 
 
 def never_segments(command: str) -> list:
@@ -471,11 +503,15 @@ def never_problem(words: list, cwd: pathlib.Path):
 
 def never_list(payload: dict):
     """None, or why this call is never allowed, whoever makes it (orchestrator, subagent, plain session)."""
-    tool, args, _, _ = fields(payload)
+    tool, args, agent_id, agent_type = fields(payload)
     if tool not in SHELL_TOOLS:
         return None
     command = str(args.get("command") or args.get("script") or "")
     cwd = pathlib.Path(payload.get("cwd") or ".")
+    # a subagent's call carries agent_id; a session started as another agent carries only its agent_type
+    engine = engine_complete(command) if agent_id or agent_type not in ("", ROLE) else ""
+    if engine:
+        return f"Blocked by FyzxsFlow: {NEVER_COMPLETE_SUB.format(engine)} Don't work around it."
     for words in never_segments(command):
         why = never_problem(words, cwd)
         if why:

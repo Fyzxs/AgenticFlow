@@ -20,7 +20,8 @@ into the run branch, and that run branch is PRd into main."
   completed group PRs from the remote. `lanes.py pr` pushes the lane and opens or updates its draft PR into the run
   branch. `--publish` un-drafts it when the group's done-check is green and its reviews are finished. `lanes.py
   refresh` reads each PR's state from the host. `close` removes only lanes whose PR is completed or abandoned. The
-  engine never completes a PR and never sets auto-complete.
+  engine completes a PR only on the owner's recorded instruction (`lanes.py complete`, `pr.py complete`; since
+  0.7.2) and never sets auto-complete.
 - **The owner reviews on the PR.** The always-review areas still pause that group before its tester; everything
   else reaches the owner as its published group PR. Owner comments are handled on that group's lane and pushed to
   the same PR.

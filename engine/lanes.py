@@ -2,7 +2,8 @@
 
 A PR group (`pr_group:` in its packages' frontmatter; by default one package) is one lane, one branch and one PR
 into the run branch. A group starts as soon as every group it depends on is completed into the run branch; it never
-waits for a wave or an unrelated group. The engine never completes, merges or auto-completes a PR: the owner does.
+waits for a wave or an unrelated group. The engine completes a PR only through `complete` below, when the owner has
+instructed it; it never auto-completes, bypasses policies or squashes, and never merges into the default branch here.
 
   python -I .fyzxsflow/package/engine/lanes.py open --run <run>
       -> first pulls the remote run branch into the local one (completed group PRs merge there), then one line per
@@ -18,6 +19,16 @@ waits for a wave or an unrelated group. The engine never completes, merges or au
          first refuses while the lane would conflict with the run branch (run `sync`), or while the host reports
          conflicts, and it replaces the draft's "in progress" description with the given file (the group's report
          summary and evidence) or, without one, a ready-for-review description listing the packages.
+  python -I .fyzxsflow/package/engine/lanes.py complete --run <run> --group <g> --reason "<the owner's words>"
+      -> completes the group's PR into the run branch with a normal merge commit, only when the owner has told the
+         Orchestrator to (a standing instruction covers group PRs; the roll-up into the default branch is
+         pr.py complete). Refuses, changing nothing, when the reason is empty, the lane's target is the default
+         branch (opened from there), the PR is a draft, not open, doesn't target the run branch, isn't reported
+         mergeable by the host, has failing or pending checks, or its head isn't the lane branch's local head (the
+         host is told the expected head, so a push in between isn't merged unseen).
+         Never auto-complete, bypass policies, squash or delete a branch (`close` removes the lane). Logs the owner's
+         words, the PR, the head and the time to the ledger; `refresh` then picks up the completed state. Only the
+         Orchestrator runs it (the hook blocks a subagent's call).
   python -I .fyzxsflow/package/engine/lanes.py sync --run <run> --group <g>
       -> merges the run branch into the group's lane (the run folder's findings.jsonl, ledger.md and reviews.jsonl
          merge by the drivers below, never by hand). Says whether product files changed, so the done-check is run
@@ -447,6 +458,28 @@ def cmd_pr(args) -> int:
     return 0
 
 
+def cmd_complete(args) -> int:
+    run = pathlib.Path(args.run).resolve()
+    root = repo_root(run)
+    reason = (args.reason or "").strip()
+    if not reason:
+        print("refused: --reason is the owner's words, and it is empty", file=sys.stderr)
+        return 1
+    data = load(root, run)
+    lane = lane_or_exit(data, args.group)
+    if not lane.get("pr"):
+        print(f"refused: group {args.group} has no PR yet (lanes.py pr opens it)", file=sys.stderr)
+        return 1
+    if lane["state"] not in OPEN_STATES or lane.get("closed"):
+        print(f"refused: group {args.group} is {lane['state']}, not an open PR", file=sys.stderr)
+        return 1
+    if lane["into"] in {prmod.profile(root)["target"], "main", "master"}:
+        print(f"refused: group {args.group}'s PR goes into `{lane['into']}`, the default branch: an instruction for "
+              "group PRs doesn't cover it. The owner completes it.", file=sys.stderr)
+        return 1
+    return prmod.complete_group(root, run, f"group {args.group}", lane["pr"], lane["branch"], lane["into"], reason)
+
+
 def pr_state(root, pr: dict) -> str:
     """draft | published | completed | abandoned, from the host ('' when it can't tell)."""
     if pr["host"] == "github":
@@ -738,6 +771,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("pr"); r.add_argument("--run", required=True); r.add_argument("--group", required=True)
     r.add_argument("--publish", action="store_true")
     r.add_argument("--body-file", help="with --publish: the description (the group's report summary and evidence)")
+    k = sub.add_parser("complete"); k.add_argument("--run", required=True); k.add_argument("--group", required=True)
+    k.add_argument("--reason", required=True, help="the owner's words, verbatim")
     m = sub.add_parser("merge"); m.add_argument("--run", required=True); m.add_argument("--group")
     d = sub.add_parser("package-merge-driver")
     d.add_argument("base"); d.add_argument("ours"); d.add_argument("theirs"); d.add_argument("path", nargs="?")
@@ -756,7 +791,7 @@ def main(argv=None) -> int:
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
         from layout import resolve_run
         args.run = str(resolve_run(args.run))
-    return {"open": cmd_open, "pr": cmd_pr, "refresh": cmd_refresh, "status": cmd_status, "merge": cmd_merge,
+    return {"open": cmd_open, "pr": cmd_pr, "complete": cmd_complete, "refresh": cmd_refresh, "status": cmd_status, "merge": cmd_merge,
             "close": cmd_close, "grant": cmd_grant, "package-merge-driver": cmd_package_merge_driver, "sync": cmd_sync, "park": cmd_park, "unpark": cmd_unpark, "move": cmd_move}[args.cmd](args)
 
 

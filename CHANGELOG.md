@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.2 (2026-12-20)
+Two changes made in a project's own copy of the package during a live run, brought back here so an install keeps them.
+- **The orchestrator can complete a PR when the owner tells it to.** `lanes.py complete --run <run> --group <g>
+  --reason "<their words>"` completes a group PR into the run branch; `pr.py complete --run <run> --reason "..."`
+  completes the roll-up, and only when the words name that PR or say to merge to the default branch, and `ship-check`
+  says `ready=yes`. Both refuse, changing nothing, unless the PR is published, open, mergeable, its checks are green
+  and its head is the local head. They make a normal merge commit pinned to that head, never auto-complete, bypass
+  a policy, squash or delete a branch, and log the owner's words. Without an instruction nothing changes: the owner
+  completes every PR. Hooks block `complete` from any agent but the orchestrator, on both hosts; raw `gh pr merge` and
+  `az repos pr` writes stay blocked for everyone.
+- **A tests-only package can be marked done.** Its tester is its maker, and `run.py package-status` compared the
+  tester's dispatch with itself and refused.
+
 ## 0.7.1 (2026-12-20)
 From measuring two real runs (875 transcripts): half the tokens went to validators and build coordinators, and most of
 the cost was context carried from call to call. This is Release A of

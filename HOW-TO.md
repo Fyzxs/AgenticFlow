@@ -117,9 +117,10 @@ The hook is one rules file, `engine/hooks/orchestrator_rules.py`, with an entry 
   take `--trust-folder`, so an untrusted folder runs those sessions with no FyzxsFlow hook. `doctor.py` warns.
 
 **Never allowed, for any agent, on both hosts** (blocked, not reminded): completing, merging or auto-completing a PR
-(`az repos pr create|update|complete`, `gh pr create|edit|merge|ready`), raw `git worktree add|remove|move`, `git
+with the host's own commands (`az repos pr create|update|complete`, `gh pr create|edit|merge|ready`), raw `git worktree add|remove|move`, `git
 merge` while on the default branch or a `fyzxsflow/*` branch, and `git push` to the default branch. `lanes.py` and
-`pr.py` run the PR and worktree commands themselves, as subprocesses hooks never see; the owner completes PRs.
+`pr.py` run the PR and worktree commands themselves, as subprocesses hooks never see. Their `complete` command, which
+completes a PR on your instruction, is the orchestrator's alone: any other agent's call is blocked.
 
 **The orchestrator should delegate, and is reminded, never blocked, when it doesn't.** It sometimes has to fix things
 up itself, often after the owner's feedback. Its own edit, shell write or `sed -i` under a run's `reports/` draws
@@ -299,7 +300,12 @@ one only when one part can't be reviewed without the other. Building in parallel
   branch with its first commit. Each package is pushed as it lands, and the PR is **published** (marked ready for
   review) once the group's checks are green and its reviews are done. A draft means work in progress; a published
   PR means done and waiting on you.
-- **You complete them.** The flow never completes, merges or auto-completes a PR. A group that depends on another
+- **You complete them, or tell the flow to.** Left alone, the flow never completes a PR. Say "complete PR 26" or
+  "complete the group PRs as they're ready" and the orchestrator does it (`lanes.py complete`), recording your words
+  in the ledger. A standing instruction covers group PRs only: the roll-up into the default branch needs words that
+  name that PR or say to merge to that branch (`pr.py complete`). Either way it refuses unless the PR is published,
+  mergeable, its checks are green and its head is the commit you have locally; it makes a normal merge commit and
+  never auto-completes, bypasses a policy, squashes or deletes a branch. A group that depends on another
   starts as soon as you complete that one, and never waits for unrelated work. When everything left is waiting on
   you, the run says so with the links and stops. `/flow resume` picks up what you completed and carries on.
   Comments you leave on a group PR are reworked in that group's worktree and pushed to the same PR.

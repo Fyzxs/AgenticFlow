@@ -3,8 +3,9 @@
   python -I orchestrator_guard_claude.py [--probe]
 
 One entry in .claude/settings.json (install.py), matcher Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task:
-  - never-list, for every caller (subagents too): completing/merging PRs, raw PR and worktree commands, pushing or
-    merging into the default branch (orchestrator_rules.never_list) are denied;
+  - never-list, for every caller (subagents too): raw PR completing/merging and other raw PR and worktree commands,
+    pushing or merging into the default branch, and, for any agent but the orchestrator, `lanes.py complete` /
+    `pr.py complete` (orchestrator_rules.never_list) are denied;
   - lane scope: an implementer or tester in a lane writing outside its packages' Scope, or into a tracked file
     through the shell, is denied (orchestrator_rules.maker_scope);
   - review gate: while the run waits on the owner's review, a dispatch or a lanes.py / pr.py move is denied

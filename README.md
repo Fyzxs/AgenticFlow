@@ -36,7 +36,7 @@ request ──► Intake ──► Locate ──► Build ──► Prove ──
 - **Deliver.** Once you have completed every group PR, the run's branch gets one roll-up PR into the default
   branch: the PR Producer writes it and the PR Reviewer reads it as a human would. Every PR starts as a draft and is
   published only when its work is done, so a draft means work in progress and a published PR means ready for your
-  approval. You complete every PR; the flow never does.
+  approval. You complete the PRs; the flow completes one only when you tell it to.
   The Curator then routes every finding of the run.
 
 Agents hand off through files in a run folder, never through pasted context, so each one can run on any

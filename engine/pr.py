@@ -14,6 +14,14 @@
   python -I .fyzxsflow/package/engine/pr.py ready --run <run>
       -> marks the draft ready for review, only when `run.py ship-check <run>` says ready=yes (exit 1 otherwise,
          with its table): a published PR always means "pending final approval", never "still in progress".
+  python -I .fyzxsflow/package/engine/pr.py complete --run <run> --reason "<the owner's words>"
+      -> completes the roll-up PR into the default branch with a normal merge commit, only when the owner has told
+         the Orchestrator to. Only an instruction that names this PR (its number or link) or says to merge to the
+         default branch covers it; a general "complete the PRs" does not. Refuses, changing nothing, when the reason
+         is empty or doesn't name it, `run.py ship-check` isn't ready=yes, the PR isn't published and open, the host
+         doesn't report it mergeable, required checks fail or are pending, or its head isn't the run branch's local
+         head. Never auto-complete, bypass policies, squash or delete a branch. Logs the owner's words, the PR, the
+         head and the time to the ledger. Only the Orchestrator runs it (the hook blocks a subagent's call).
   python -I .fyzxsflow/package/engine/pr.py status --run <run> | body --run <run>
   python -I .fyzxsflow/package/engine/pr.py comment --run <run> (--group <g> | --roll-up) --body-file <file>
                                              [--reply-to <thread-id>] [--path <repo path> [--line <n>]]
@@ -222,6 +230,158 @@ def post_comment(root: pathlib.Path, pr: dict, branch: str, at: str, text: str, 
     return cid
 
 
+# ---------------------------------------------------------------- completing a PR (the owner's instruction only)
+
+BAD_CHECKS = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE")
+BAD_POLICIES = ("rejected", "broken")
+WAIT_POLICIES = ("queued", "running")
+
+
+def pr_facts(root: pathlib.Path, pr: dict):
+    """(facts, why not): what the host says about a PR now. facts: state open | merged | closed, draft, mergeable
+    yes | no | unknown, head (its source commit), base (its target branch), failing and pending (check names).
+    GitHub reports every check, not only the required ones, so an optional failing check also holds a completion."""
+    if pr["host"] == "github":
+        out = call(["gh", "pr", "view", pr["number"], "--json",
+                    "state,isDraft,mergeable,headRefOid,baseRefName,statusCheckRollup"], root)
+        info = json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip().startswith("{") else {}
+        if not info:
+            return None, f"gh can't read PR {pr['number']}: {(out.stderr or out.stdout).strip()[:200]}"
+        failing, pending = [], []
+        for c in info.get("statusCheckRollup") or []:  # a check run (status, conclusion) or a commit status (state)
+            name = c.get("name") or c.get("context") or "?"
+            result = str(c.get("conclusion") or c.get("state") or "").upper()
+            if str(c.get("status", "COMPLETED")).upper() != "COMPLETED" or result in ("PENDING", "EXPECTED", ""):
+                pending.append(name)
+            elif result in BAD_CHECKS:
+                failing.append(name)
+        mergeable = {"MERGEABLE": "yes", "CONFLICTING": "no"}.get(str(info.get("mergeable", "")).upper(), "unknown")
+        return {"state": {"OPEN": "open", "MERGED": "merged"}.get(str(info.get("state", "")).upper(), "closed"),
+                "draft": bool(info.get("isDraft")), "mergeable": mergeable, "head": info.get("headRefOid", ""),
+                "base": info.get("baseRefName", ""), "failing": failing, "pending": pending}, ""
+    out = call(["az", "repos", "pr", "show", "--id", pr["number"], "--output", "json"], root)
+    info = json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip().startswith("{") else {}
+    if not info:
+        return None, f"az can't read PR {pr['number']}: {(out.stderr or out.stdout).strip()[:200]}"
+    pol = call(["az", "repos", "pr", "policy", "list", "--id", pr["number"], "--output", "json"], root)
+    if pol.returncode or not pol.stdout.strip().startswith("["):
+        return None, f"az can't read the policies of PR {pr['number']}: {(pol.stderr or pol.stdout).strip()[:200]}"
+    failing, pending = [], []
+    for e in json.loads(pol.stdout):
+        conf = e.get("configuration") or {}
+        if not conf.get("isEnabled", True) or not conf.get("isBlocking", True):
+            continue
+        name = (conf.get("type") or {}).get("displayName") or "policy"
+        status = str(e.get("status", "")).lower()
+        if status in BAD_POLICIES:
+            failing.append(name)
+        elif status in WAIT_POLICIES:
+            pending.append(name)
+    ref = str(info.get("targetRefName", ""))
+    return {"state": {"active": "open", "completed": "merged"}.get(str(info.get("status", "")).lower(), "closed"),
+            "draft": bool(info.get("isDraft")),
+            "mergeable": {"succeeded": "yes", "conflicts": "no"}.get(str(info.get("mergeStatus", "")).lower(),
+                                                                       "unknown"),
+            "head": (info.get("lastMergeSourceCommit") or {}).get("commitId", ""),
+            "base": ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref,
+            "failing": failing, "pending": pending}, ""
+
+
+def completion_refusals(facts: dict, head: str, base: str, branch: str) -> list:
+    """Why a PR can't be completed now: the host's facts against the local head of its source branch and the branch it
+    must target. Empty when nothing stands in the way."""
+    out = []
+    if facts["state"] != "open":
+        out.append(f"the PR is {facts['state']}, not open")
+    if facts["draft"]:
+        out.append("the PR is a draft: publish it first")
+    if facts["base"] != base:
+        out.append(f"the PR targets `{facts['base']}`, not `{base}`")
+    if facts["mergeable"] != "yes":
+        out.append("the host does not report it mergeable ("
+                   + ("it has conflicts" if facts["mergeable"] == "no" else "unknown or still computing") + ")")
+    if facts["failing"]:
+        out.append(f"checks failing: {', '.join(facts['failing'][:6])}")
+    if facts["pending"]:
+        out.append(f"checks pending: {', '.join(facts['pending'][:6])}")
+    if not head or facts["head"] != head:
+        out.append(f"the PR's head is {facts['head'][:12] or 'unknown'} but `{branch}` is at {head[:12] or 'unknown'} "
+                   "locally: push or pull until they agree, so no commit merges unseen")
+    return out
+
+
+def complete_pr(root: pathlib.Path, pr: dict, head: str):
+    """(ok, detail): one normal merge commit, pinned to `head` so the host refuses it if the branch moved. Never
+    auto-complete, bypass the policies, squash, or delete a branch."""
+    if pr["host"] == "github":
+        out = call(["gh", "pr", "merge", pr["number"], "--merge", "--match-head-commit", head], root)
+        return out.returncode == 0, (out.stdout + out.stderr).strip()[:300]
+    import tempfile
+    project, repo_id = az_ids(root, pr["number"])
+    f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+    json.dump({"status": "completed", "lastMergeSourceCommit": {"commitId": head},
+               "completionOptions": {"mergeStrategy": "noFastForward", "deleteSourceBranch": False,
+                                     "bypassPolicy": False}}, f)
+    f.close()
+    out = call(["az", "devops", "invoke", "--area", "git", "--resource", "pullRequests", "--route-parameters",
+                f"project={project}", f"repositoryId={repo_id}", f"pullRequestId={pr['number']}",
+                "--http-method", "PATCH", "--api-version", "7.1", "--in-file", f.name, "--output", "json"], root)
+    pathlib.Path(f.name).unlink(missing_ok=True)
+    info = json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip().startswith("{") else {}
+    if str(info.get("status", "")).lower() == "completed":
+        return True, ""
+    return False, (out.stderr or out.stdout).strip()[:300] or f"the host answered status {info.get('status', '?')}"
+
+
+def complete_group(root: pathlib.Path, run: pathlib.Path, where: str, pr: dict, branch: str, base: str,
+                   reason: str) -> int:
+    """Shared by `lanes.py complete` and `pr.py complete`: refuse (changing nothing) or complete the PR and log it."""
+    head = git(root, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").stdout.strip()
+    facts, why = pr_facts(root, pr)
+    refusals = [why] if why else completion_refusals(facts, head, base, branch)
+    if refusals:
+        print(f"refused ({where}, nothing changed): " + "; ".join(refusals), file=sys.stderr)
+        return 1
+    ok, detail = complete_pr(root, pr, head)
+    if not ok:
+        print(f"the host refused to complete {pr.get('url') or pr['number']} (nothing merged): {detail}",
+              file=sys.stderr)
+        return 1
+    import run as runlog  # noqa: E402  (same folder)
+    runlog.append(run, "deliver" if where == "roll-up" else "build", "done",
+                  f"completed PR {pr['number']} ({where}) at head {head[:12]} on the owner's instruction: "
+                  f"\"{reason.strip()}\"")
+    print(f"completed {pr.get('url') or 'PR ' + pr['number']} ({where}, merge commit, head {head[:12]})")
+    return 0
+
+
+COMPLETING = re.compile(r"\b(?:complet|merg|land|ship|finish)\w*|\bgo ahead\b")
+# Words that take something out of an instruction, or keep it for the owner.
+LEAVES_OUT = re.compile(
+    r"\b(?:not|never|no|none|nothing|cannot|\w+n't|dont|cant|wont|but|except\w*|exclu\w+|without|minus|besides|"
+    r"other than|apart from|aside from|rather than|instead of|unless|until|before|prior|up to|later|yet|avoid|skip|"
+    r"hold|wait|leave|leaving|keep(?! going)|stop(?! waiting| asking)|i'll|i will|we'll|myself|mine)\b")
+
+
+def names_roll_up(reason: str, pr: dict, target: str) -> bool:
+    """Whether the owner's words say to complete the roll-up PR (its number or link) or to merge to the default
+    branch. Read clause by clause: mentioning it isn't enough ("merge main into the run branch"), and a clause that
+    leaves something out ("everything except main", "don't merge to main") never counts. A wrong no only means asking
+    the owner; a wrong yes merges to the default branch. So anything unclear is a no."""
+    n, t = re.escape(str(pr["number"])), re.escape(target.lower())
+    text = re.sub(r"[`\"*]", "", reason.lower().replace("\u2019", "'"))
+    if pr.get("url"):
+        text = re.sub(re.escape(pr["url"].lower()) + r"(?!\w)", f"#{pr['number']}", text)
+    number = re.compile(rf"(?:#|\bprs?\s*|\bpull requests?\s*){n}(?!\w)"
+                        rf"|(?<![\w/.#-]){n}(?![\w-])(?!\s+(?:\w+\s+)?(?:prs|pull requests|groups|packages|lanes)\b)")
+    branch = re.compile(rf"\b(?:to|into|onto)\s+(?:'?(?:origin/)?{t}(?![\w/-])|the\s+{t}(?:\s+branch\b|\s*$)"
+                        rf"|(?:the\s+)?default\s+branch\b)")
+    # a comma inside a list of PRs ("except 26, 27 and 99") doesn't end the clause
+    clauses = re.split(r"[;:!?\n()]|\.(?!\w)|\s[-\u2013\u2014]+\s|,(?!\s*(?:(?:and|or)\s+)?(?:#|prs?\b|\d))", text)
+    return any(COMPLETING.search(c) and not LEAVES_OUT.search(c) and (number.search(c) or branch.search(c))
+               for c in clauses)
+
+
 def wip_body(run: pathlib.Path) -> str:
     brief = (run / "brief.md").read_text(encoding="utf-8") if (run / "brief.md").exists() else ""
     title = next((l[2:].strip() for l in brief.splitlines() if l.startswith("# ")), "") or \
@@ -368,6 +528,34 @@ def cmd_ready(args) -> int:
     return 0
 
 
+def cmd_complete(args) -> int:
+    run = pathlib.Path(args.run)
+    root = repo_root(run)
+    reason = (args.reason or "").strip()
+    if not reason:
+        print("refused: --reason is the owner's words, and it is empty", file=sys.stderr)
+        return 1
+    data = load(run)
+    if not data.get("number"):
+        print("refused: no roll-up PR yet (pr.py draft opens it)", file=sys.stderr)
+        return 1
+    if not names_roll_up(reason, data, data["target"]):
+        print(f"refused: the roll-up PR goes into `{data['target']}`, and only an instruction to complete it "
+              f"(PR {data['number']} or its link) or to merge to `{data['target']}` covers it; a general instruction, "
+              "or one that leaves something out in the same clause, does not. Ask the owner.", file=sys.stderr)
+        return 1
+    ok, table = ship_ready(run)
+    if not ok:
+        print(table)
+        print("refused: ship-check must say ready=yes before the roll-up PR is completed", file=sys.stderr)
+        return 1
+    code = complete_group(root, run, "roll-up", data, data["branch"], data["target"], reason)
+    if code == 0:
+        data["state"] = "completed"
+        save(run, data)
+    return code
+
+
 def cmd_status(args) -> int:
     data = load(pathlib.Path(args.run))
     if not data.get("number"):
@@ -422,6 +610,8 @@ def main(argv=None) -> int:
     for name in ("push", "draft", "ready", "status", "body"):
         x = sub.add_parser(name); x.add_argument("--run", required=True)
     u = sub.add_parser("update"); u.add_argument("--run", required=True); u.add_argument("--body-file")
+    k = sub.add_parser("complete"); k.add_argument("--run", required=True)
+    k.add_argument("--reason", required=True, help="the owner's words, verbatim")
     c = sub.add_parser("comment"); c.add_argument("--run", required=True)
     which = c.add_mutually_exclusive_group(required=True)
     which.add_argument("--group"); which.add_argument("--roll-up", action="store_true")
@@ -433,7 +623,7 @@ def main(argv=None) -> int:
         from layout import resolve_run
         args.run = str(resolve_run(args.run))
     return {"push": cmd_push, "draft": cmd_draft, "update": cmd_update, "ready": cmd_ready, "status": cmd_status,
-            "body": cmd_body, "comment": cmd_comment}[args.cmd](args)
+            "body": cmd_body, "comment": cmd_comment, "complete": cmd_complete}[args.cmd](args)
 
 
 if __name__ == "__main__":

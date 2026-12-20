@@ -172,6 +172,25 @@ class NeverListTests(unittest.TestCase):
             self.assertEqual(hook({"tool_name": "Bash", "tool_input": {"command": cmd},
                                    "agent_id": "a1"}).returncode, 0, cmd)
 
+    def test_only_the_orchestrator_completes_a_pr_through_the_engine(self):
+        lanes, prs = f"python -I {ENG}/lanes.py complete --run r --group g --reason x", f"python -I {ENG}/pr.py complete --run r --reason x"
+        hidden = [f'$e = "{ENG}/lanes.py"; python -I $e complete --run r --group g --reason x',
+                  f"bash -c 'python -I {ENG}/pr.py complete --run r --reason x'",
+                  f"python -I {ENG.replace('/', chr(92))}{chr(92)}lanes.py complete --run r --group g --reason x"]
+        for cmd in (lanes, prs, *hidden):
+            for who in ({"agent_id": "a1", "agent_type": "implementer"}, {"agent_type": "build-coordinator"}):
+                p = hook({"tool_name": "Bash", "tool_input": {"command": cmd}, **who})
+                self.assertEqual(p.returncode, 2, f"{who} {cmd}")
+                self.assertIn("only the orchestrator completes a PR", p.stderr)
+            self.assertEqual(hook({"toolName": "bash", "toolArgs": {"command": cmd}, "agentId": "s1"}, "--scoped",
+                                  "pre").returncode, 2, f"copilot {cmd}")
+        for cmd in (lanes, prs):
+            self.assertEqual(hook({"tool_name": "Bash", "tool_input": {"command": cmd},
+                                   "agent_type": "orchestrator"}).returncode, 0, cmd)
+        for cmd in (f"python -I {ENG}/lanes.py status --run r", "git commit -m 'document lanes.py complete'"):
+            self.assertEqual(hook({"tool_name": "Bash", "tool_input": {"command": cmd}, "agent_id": "a1",
+                                   "agent_type": "docs-gardener"}).returncode, 0, cmd)  # naming it isn't running it
+
     def test_merging_into_the_default_or_run_branch_is_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             git = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True)  # noqa: E731

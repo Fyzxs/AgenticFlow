@@ -126,6 +126,10 @@ class RunTests(TempRepo):
                       run("run.py", "package-status", str(r), "--wp", "WP-03", "--status", "done")[1])
         rep("WP-03.validator.tester.md", "---\nresult: pass\nmodel: claude:opus\n---\n")
         self.assertEqual(run("run.py", "package-status", str(r), "--wp", "WP-03", "--status", "done")[0], 0)
+        # with its dispatch id in the report, the tester isn't taken for sharing a dispatch with itself
+        rep("WP-03.tester.md", "---\nresult: done\nmodel: claude:sonnet\ndispatch: WP-03-tester-1\n---\nrunner/quick-1.json\n")
+        code, out = run("run.py", "package-status", str(r), "--wp", "WP-03", "--status", "done")
+        self.assertEqual(code, 0, out)
 
     def test_dispatch_writes_the_prompt_from_the_package(self):
         r = self.new_run()

@@ -16,8 +16,9 @@ traces every criterion to evidence you opened, so the delivery check and the PR 
 1. **Execute mode never re-plans**, and no mode writes code, tests or docs: Execute mode dispatches.
 2. **Every dispatch goes through `run.py dispatch`.** The implementer and the tester are separate dispatches, each
    followed by its Validator; a package is done only when `run.py package-status` accepts it.
-3. **Never complete, merge or auto-complete a PR.** Worktrees and PRs go only through `lanes.py` and `pr.py`; if one
-   refuses, stop and report it.
+3. **Never complete, merge or auto-complete a PR.** Only the Orchestrator completes one (`lanes.py complete`, on the
+   owner's instruction); you never run it. Worktrees and PRs go only through `lanes.py` and `pr.py`; if one refuses,
+   stop and report it.
 4. **A denied call is an answer:** stop and report it, never work around it.
 5. **Read a mode's file before you start it** (**Where the rest lives**).
 

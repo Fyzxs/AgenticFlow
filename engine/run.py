@@ -298,7 +298,7 @@ def package_done_problems(run: pathlib.Path, wp: str) -> list:
         elif ((v.get("result") or "").split() or [""])[0] not in PASSING:
             problems.append(f"the Validator on the {agent} says {v.get('result')} (needs pass or corrected)")
         cited += re.findall(r"runner/([\w.-]+\.json)", (reports / f"{wp}.{agent}.md").read_text(encoding="utf-8"))
-    if "tester" in chain:
+    if maker == "implementer":  # a tests-only package's tester is its maker: never compare it with itself
         a, b = meta(f"{wp}.{maker}.md") or {}, meta(f"{wp}.tester.md") or {}
         if a.get("dispatch") and a.get("dispatch") == b.get("dispatch"):
             problems.append(f"the {maker} and the tester share dispatch {a.get('dispatch')}: the tester is a separate "

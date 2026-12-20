@@ -24,7 +24,8 @@ step (validator, Runner, contract checks, tracing) is the same either way.
      <g> --publish --body-file <run>/pr-bodies/<g>.md`, a file the `pr-producer` writes from the group's reports
      (changes and evidence; dispatch it first, and again for every later update to the body): published
      means done and ready for the owner. Publishing refuses while the lane would conflict with the run branch. The
-     owner completes it; never complete, merge or auto-complete a PR. Owner comments on it are reworked in the same
+     owner completes it (or the Orchestrator, on the owner's instruction); you never complete, merge or
+     auto-complete a PR. Owner comments on it are reworked in the same
      lane and pushed to the same PR. `lanes.py refresh` names open lanes the moving run branch now conflicts with:
      `sync` them.
    - **Without PRs** (the `pr` step off, or no PR host): checkpoint the run folder first (`run.py checkpoint`, with

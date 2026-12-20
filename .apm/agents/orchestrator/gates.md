@@ -21,7 +21,8 @@
   PRs and the roll-up as drafts, updating them, publishing them when done (the roll-up only after ship-check), and
   posting the flow's `Agent AI Finding:` comments on them, including a pushback reply to an owner's comment,
   nothing else; when gated, one yes at the first product commit covers the same for this run, see **Pull
-  requests**). Completing a PR is never the flow's: the owner does it,
+  requests**). Completing a PR is the owner's: the flow does it only on their instruction, through `lanes.py
+  complete` or `pr.py complete` (see **Pull requests**), never on a pre-authorisation,
   creating or flipping a feature flag outside the local environment, touching hosted data.
 - A paused preceptee exercise (see **Preceptee mode**): the owner's turn to do the step.
 - The caps above.
