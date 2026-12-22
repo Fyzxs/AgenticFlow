@@ -27,7 +27,8 @@ another way (another tool, a script, a redirect, a hand-run of what an engine sc
 2. Act as that agent: work out what a correct execution would have produced **before** reading the
    output closely, so the output doesn't anchor the judgment.
 3. Correct the output where the correction stays inside the target's scope.
-4. Log every miss as a finding, classified (see `findings-schema.md`).
+4. Log every miss as a finding, classified (see `findings-schema.md`). A line number that moved, or report wording,
+   is not a miss.
 
 ## Reviewer
 1. Read the diff plus its own rules and docs.
@@ -101,6 +102,11 @@ another way (another tool, a script, a redirect, a hand-run of what an engine sc
   A report it fails comes back to you: `run.py dispatch` won't start a Validator on it.
 - **Rework updates the report in place**: its criteria and change tables show the current state, not a
   history to reconcile.
+- **Cite what lasts.** Cite `path#Symbol` (a function, type, test or heading) where a citation must outlive later
+  edits, and `path:line` as a quick pointer. A cited line that later moved is not wrong: nobody is re-dispatched,
+  re-validated or logged a finding to renumber one.
+- **Minor findings are for the owner, not for this run** (`findings-schema.md`, What a finding sets off): log
+  them, fix one only inside your own current dispatch and scope, and never ask for a dispatch or package for one.
 - **Criteria rows start with the bare id** (`AC-3`, `WP-02.1`) in the first cell; `ac_trace.py` reads nothing
   else.
 - **Run ids stay in the run.** No finding, criterion or package ids (`F-12`, `AC-3`, `WP-04.2`) and no run-folder

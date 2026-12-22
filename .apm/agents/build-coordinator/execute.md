@@ -47,8 +47,10 @@ step (validator, Runner, contract checks, tracing) is the same either way.
    another: the implementer and the tester are always separate dispatches. A `--note` adds context only.
    It refuses (exit 3) a validator on a report whose form is wrong: send the report back to its author with the
    lines it printed, never fix it yourself. It also refuses a step's third rework: stop that package and return it
-   for the owner. `--reason "<why>"` goes past either and is logged: use it when a re-dispatch isn't rework (a
-   granted scope, a step that was blocked), or on the owner's words.
+   for the owner; only the owner's words naming that package go past it, never a general "use your
+   recommendations". And it refuses a Validator again on a step it passed when only the run record changed since:
+   read that diff yourself and go on. `--reason "<why>"` goes past the other refusals and is logged: use it when a
+   re-dispatch isn't rework (a granted scope, a step that was blocked).
    1. `python -I .fyzxsflow/package/engine/run.py package-status <run> --wp <WP-nn> --status building`;
       `python -I .fyzxsflow/package/engine/run.py log <run> build started "<stem>: implementer"`;
    2. `implementer` (`iac-implementer`, with the IaC context pack, for pipelines and infrastructure), given the
@@ -74,6 +76,9 @@ step (validator, Runner, contract checks, tracing) is the same either way.
      `capped=yes` stops that group.
    - Runner `code` failure: back to the agent owning the file, with the summary path; after 2 rounds stop that
      group. Exit 3 (destructive steps refused) stops it for the owner. Exit 4 (locked): wait, then rerun.
+   - Minor findings and observations, from any step: never a re-dispatch, a re-validation or a new package; they
+     stay in the owner's backlog. A `medium` reopens a package only when it breaks one of that package's criteria
+     (`findings-schema.md`, What a finding sets off).
    - `replan` stops the build. `scope-request`: grant it only when the file is in no other package's scope and serves
      this package's criteria (`findings.py amend <F-n> --run <run> --note "granted: <why>"`, then `lanes.py grant
      --run <run> --group <g> --path <the file>` so the hook lets the lane change it); else stop that group.

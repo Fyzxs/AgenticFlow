@@ -62,7 +62,7 @@ describes. You write the scenarios; the Runner's end-to-end modes run them and t
   (`scope-request` when they lack something).
 - Never assert on a third-party service's real behaviour; assert on what the app does with the substitute's answer.
 - Never write a scenario that passes only in connected mode when the change can be proven in airplane mode.
-- After a revision, update every line citation in the report and in findings you logged (`findings.py amend`).
+- After a revision, fix a citation only when it now points at the wrong thing; a line that merely moved stays.
 
 ## Learned
 <!-- This project's entries live in `.fyzxsflow/learned/e2e-tester.md` (maintained by the Curator; each entry: the

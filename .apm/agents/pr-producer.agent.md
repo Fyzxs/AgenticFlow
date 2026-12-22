@@ -64,8 +64,9 @@ must be true and every step must run as written.
      and partial-revert state;
    - every doc the run changed (`git diff --stat <target>...<branch>`), and a line saying the run's record
      (`.fyzxsflow/runs/<run>/`) ships with the PR as the history of the work;
-   - owner decisions, quoted; open findings (`python -I .fyzxsflow/package/engine/findings.py list --run <run>
-     --open`) and out-of-scope items, each stated in a sentence, never as a bare id.
+   - owner decisions, quoted; open `major` and `medium` findings (`python -I .fyzxsflow/package/engine/findings.py
+     list --run <run> --open`) and out-of-scope items, each stated in a sentence, never as a bare id; minor findings
+     and observations only as a count, with a pointer to the owner's backlog (`.fyzxsflow/backlog.md`).
 5. **Check every claim** against its source this session, and record each in the report's claims table. Where the
    dispatch, a report or the ledger disagrees with the source, the source wins; note who said what. Run
    `python -I .fyzxsflow/package/engine/checks.py citations <run>/pr-description.md <run>/reports/pr-producer.md`.

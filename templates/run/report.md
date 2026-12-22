@@ -11,7 +11,7 @@ dispatch: <the id in your dispatch file, when you were given one (run.py dispatc
 # <agent> — <target>
 
 ## Acceptance criteria
-<!-- One row per criterion this invocation was responsible for. Evidence is a path:line, a test name,
+<!-- One row per criterion this invocation was responsible for. Evidence is a path#Symbol or path:line, a test name,
      or a Runner summary path. "met" without evidence counts as not met. -->
 | Criterion | Status | Evidence |
 |---|---|---|

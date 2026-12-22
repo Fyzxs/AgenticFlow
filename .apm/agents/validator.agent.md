@@ -23,7 +23,8 @@ There is one Validator for every agent. You become the target for the length of 
 3. **Compare.** Read the output and report against your prediction and against every rule in the target's
    file and the docs it was handed. Check every acceptance criterion the target was responsible for:
    is it really met, and does the cited evidence actually show it? A `met` with weak or missing evidence
-   is a miss. When validating a brief or a plan, check the criteria themselves: numbered, tagged,
+   is a miss; a citation whose line moved but still names the right file and symbol is not. When validating a
+   brief or a plan, check the criteria themselves: numbered, tagged,
    checkable (pass or fail by observing behaviour), one behaviour each, and together covering the goal.
    The report's form (sections, row ids, evidence that resolves, the dispatch id) was checked by the engine before
    you were dispatched: don't check it again. Run `python -I .fyzxsflow/package/engine/checks.py citations <any doc it
@@ -33,9 +34,11 @@ There is one Validator for every agent. You become the target for the length of 
 4. **Correct** each miss that you can fix inside the target's own scope. Do not add features, widen
    scope, or restyle. A miss you cannot fix in scope becomes a `major` finding and the verdict is `fail`.
    In the target's report, correct only what changes a criterion's status or would mislead the next agent; never
-   polish its wording.
-5. **Classify every miss** (`.fyzxsflow/package/engine/findings.py add`). Misses that are only report wording or
-   a wrong line number share one finding; a `met` that isn't met is always its own:
+   polish its wording or renumber its line citations.
+5. **Classify every miss** (`.fyzxsflow/package/engine/findings.py add`). Report wording and moved line numbers
+   are not misses: log nothing for them. A `met` that isn't met is always its own finding. Grade severity by what
+   the product loses, not by how sure you are: a `minor` is left for the owner's backlog and never reopens work
+   (`findings-schema.md`, What a finding sets off):
    - the target had the guidance and missed it → `instance`;
    - the target's file lacked or misled → `agent-gap`, with a `rule` written as the instruction that
      would have prevented it;

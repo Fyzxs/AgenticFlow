@@ -4,6 +4,7 @@ segment: <segment>
 status: planned          # planned | building | done; the Build Coordinator keeps it current
 depends_on: []          # packages that must merge first; each needs a line under ## Series reasons
 pr_group: WP-01          # its PR: its own id, or a slug shared with packages that can't be reviewed apart
+findings: []             # a package added for findings names them; one for minor findings only isn't built
 blocks: []
 ---
 

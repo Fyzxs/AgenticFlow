@@ -25,6 +25,7 @@ Fails when:
   - a `depends_on` entry has no reason in the package's `## Series reasons` section:
         - WP-01: contract — consumes the OrderExport interface WP-01 defines
     with one of the reasons: contract, same file, shared resource, risk first.
+Warns when a run has more than 30 packages: consider one run per feature group.
 Warns once per Runner lock (config.json "lock") that two or more not-done groups which may build at the same time
 share: their done-checks queue one at a time, which is safe but slower. The line names every such group; --verbose
 (and --json, as lock_pairs) lists the pairs behind it. A group that is done never builds again, so a pair with a done
@@ -49,6 +50,7 @@ SECTION = r"^## {name}[^\n]*$(.*?)(?=^## |\Z)"
 WP_ID = re.compile(r"\bWP-\d+\b")
 MODE = re.compile(r"(?:--|runner\.py\s+)([a-z][\w-]*)")
 DEFAULT_MAX_PARALLEL = 3
+LARGE_RUN = 30  # packages; past this, every dispatch carries more of the run and findings pile up
 
 
 def section(text: str, name: str) -> str:
@@ -220,6 +222,10 @@ def check_detail(run: pathlib.Path) -> dict:
         waits = [p["id"] for p in packages if p["id"] in held and not p.get("deferred")]
         warnings.append(f"deferred: {', '.join(deferred)}" + (f"; held until it returns: {', '.join(waits)}"
                                                                  if waits else ""))
+    if len(packages) > LARGE_RUN:
+        warnings.append(f"{len(packages)} packages in one run (more than {LARGE_RUN}): every dispatch carries more of "
+                        "the run, and its findings pile up. Consider one run per feature group (the brief's groups) "
+                        "and put it to the owner at the plan gate")
     modes = config(run).get("modes") or {}
     for p in packages:
         for d in p["depends_on"]:

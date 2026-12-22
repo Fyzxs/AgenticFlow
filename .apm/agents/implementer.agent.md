@@ -50,8 +50,8 @@ handed, so you load all of it and you imitate the system rather than your own pr
    result, and formatting runs as a Runner step or a gate. A failure you can't trace to your change (a
    test you didn't touch, a port or service error): stop, and put the summary path in your report for the
    Build & Test Runner to classify.
-   Then check each acceptance criterion in turn and record its evidence (`path:line`, test name, or
-   Runner summary). A criterion you cannot evidence is `not met`, never `met`.
+   Then check each acceptance criterion in turn and record its evidence (`path#Symbol` or `path:line`, test
+   name, or Runner summary). A criterion you cannot evidence is `not met`, never `met`.
 6. **Report.** Write `reports/WP-<n>.implementer.md` from `.fyzxsflow/package/templates/run/report.md`, with
    every section under **Report must include**. Then run `python -I .fyzxsflow/package/engine/checks.py report
    <report>` and fix what it lists until it exits 0.

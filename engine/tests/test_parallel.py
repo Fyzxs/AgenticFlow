@@ -96,6 +96,14 @@ class WavesTests(ParallelBase):
         self.assertEqual(code, 0, out)
         self.assertIn("wave 1: WP-01, WP-02, WP-03 (parallel, 3 at a time) | wave 2: WP-04", out)
 
+    def test_a_large_run_is_a_warning_not_a_failure(self):
+        for i in range(1, 32):
+            self.wp(f"WP-{i:02d}", [f"src/f{i}.py"])
+        code, out = self.waves()
+        self.assertEqual(code, 0, out)
+        self.assertIn("warning: 31 packages in one run (more than 30)", out)
+        self.assertIn("one run per feature group", out)
+
     def test_every_series_edge_needs_a_known_reason(self):
         self.plan()
         self.wp("WP-04", ["src/d.py"], deps=["WP-01", "WP-02"], reasons={"WP-01": "contract"})

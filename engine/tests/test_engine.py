@@ -156,10 +156,10 @@ class RunTests(TempRepo):
         self.assertIn("may hand over the tester's work", (r / "ledger.md").read_text(encoding="utf-8"))
         for note in ("act as the tester too", "skip the tester for this one", "write the tests the tester would"):
             self.assertIn("FyzxsFlow reminder", run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role",
-                                                    "implementer", "--reason", "test", "--note", note)[1], note)
+                                                    "implementer", "--reason", "test WP-01", "--note", note)[1], note)
         for note in ("the tester runs separately", "don't write the tester's tests; the tester is dispatched next",
                      "as the tester runs separately, keep the scope tight"):
-            code, out = run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer", "--reason", "test",
+            code, out = run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "implementer", "--reason", "test WP-01",
                             "--note", note)
             self.assertEqual(code, 0, f"{note}: {out}")
             self.assertNotIn("reminder", out, note)
@@ -183,9 +183,34 @@ class RunTests(TempRepo):
         self.assertIn("dispatched 3 times (2 rework rounds; the cap is 2)", out)
         self.assertEqual(len(list((r / "dispatch").glob("*.md"))), 3)  # nothing written
         self.assertEqual(run("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "tester")[0], 0)  # its own count
-        code, out = run(*step, "--reason", "owner: one more try")
+        for general in ("use your recommendations", "keep going", "owner: WP-010 too"):  # never lifts the cap
+            code, out = run(*step, "--reason", general)
+            self.assertEqual(code, 3, general)
+            self.assertIn("must name WP-01", out)
+        code, out = run(*step, "--reason", "owner: one more try on WP-01")
         self.assertEqual(code, 0, out)
-        self.assertIn("past a refusal: owner: one more try", (r / "ledger.md").read_text(encoding="utf-8"))
+        self.assertIn("past a refusal: owner: one more try on WP-01", (r / "ledger.md").read_text(encoding="utf-8"))
+
+    def test_a_package_added_only_for_minor_findings_is_not_built(self):
+        r = self.new_run()
+        for severity in ("minor", "observation", "major"):
+            run("findings.py", "add", "--run", str(r), "--source", "validator", "--target", "code", "--kind",
+                "instance", "--severity", severity, "--summary", f"a {severity} one", "--evidence", "src/a.cs:1")
+        self.write_package(r, "WP-01-api-sort-field", "api", "the sort field", "planned")
+        wp = r / "work-packages" / "WP-01-api-sort-field.md"
+        wp.write_text(wp.read_text(encoding="utf-8").replace("status: planned\n", "status: planned\nfindings: [F-1, F-2]\n"),
+                      encoding="utf-8")
+        code, out = run("run.py", "package-status", str(r), "--wp", "WP-01", "--status", "building")
+        self.assertEqual(code, 3, out)
+        self.assertIn("added for F-1, F-2, and every one is minor or an observation", out)
+        code, out = run("run.py", "package-status", str(r), "--wp", "WP-01", "--status", "building",
+                        "--override", "build WP-01 after all")
+        self.assertEqual(code, 0, out)
+        self.assertIn('built for minor findings F-1, F-2 ("build WP-01 after all")', (r / "ledger.md").read_text(encoding="utf-8"))
+        wp.write_text(wp.read_text(encoding="utf-8").replace("[F-1, F-2]", "[F-2, F-3]"), encoding="utf-8")
+        self.assertEqual(run("run.py", "package-status", str(r), "--wp", "WP-01", "--status", "building")[0], 0)
+        self.write_package(r, "WP-02-api-other", "api", "planned work", "planned")  # no findings: as before
+        self.assertEqual(run("run.py", "package-status", str(r), "--wp", "WP-02", "--status", "building")[0], 0)
 
     def test_a_validator_is_not_spent_on_a_malformed_report(self):
         r = self.new_run()
@@ -199,7 +224,7 @@ class RunTests(TempRepo):
                 "## Done-check result\n- pass\n## Risks\n- none\n")
         rep.write_text("---\nagent: implementer\nresult: finished\ndispatch: WP-01-implementer-0\n---\n"
                        "## Acceptance criteria\n| Criterion | Status | Evidence |\n|---|---|---|\n"
-                       "| WP-01.1 | met | src/a.py:9 |\n| **WP-01.2** sorts | met | src/a.py:1 |\n" + body, encoding="utf-8")
+                       "| WP-01.1 | met | src/gone.py:9 |\n| **WP-01.2** sorts | met | src/a.py:1 |\n" + body, encoding="utf-8")
         step = ("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "validator", "--target", "implementer")
         code, out = run(*step)
         self.assertEqual(code, 3, out)
@@ -392,6 +417,47 @@ class CheckpointTests(TempRepo):
         self.assertEqual((r / "findings.jsonl").read_text(encoding="utf-8"), "")
         self.assertIn("engine output", self.git("log", "-1", "--format=%s"))
 
+    def test_a_validator_runs_again_only_when_product_files_changed(self):
+        r = self.new_run()
+        (r / "work-packages" / "WP-01-api-x.md").write_text("---\nid: WP-01\nsegment: api\n---\n# WP-01 x\n",
+                                                          encoding="utf-8")
+        check = ("run.py", "dispatch", str(r), "--wp", "WP-01", "--role", "validator", "--target", "tester")
+        self.assertEqual(run(*check)[0], 0)  # the first check always runs
+        verdict = r / "reports" / "WP-01.validator.tester.md"
+        verdict.parent.mkdir(exist_ok=True)
+        verdict.write_text("---\nresult: corrected\n---\n", encoding="utf-8")
+        run("run.py", "checkpoint", str(r), "build")
+        (r / "reports" / "WP-01.tester.md").write_text("---\nauthor: owner\n---\na citation renumbered\n",
+                                                     encoding="utf-8")
+        code, out = run(*check)
+        self.assertEqual(code, 3, out)
+        self.assertIn("only the run record (.fyzxsflow/) changed since the last Validator on the tester", out)
+        self.assertEqual(run(*check, "--reason", "the owner asked for a second look")[0], 0)  # not the cap: any reason
+        (self.root / "src").mkdir()
+        (self.root / "src" / "a_test.py").write_text("assert True\n", encoding="utf-8")
+        self.assertEqual(run(*check)[0], 0)  # a test file changed (not committed yet)
+        self.git("add", "src/a_test.py")
+        self.git("commit", "-qm", "test")
+        self.assertEqual(run(*check)[0], 0)  # a commit after the recorded head reads as new: never wrongly refused
+        self.assertEqual(run(*check)[0], 3)  # nothing new since that check
+        verdict.write_text("---\nresult: fail\n---\n", encoding="utf-8")
+        self.assertEqual(run(*check)[0], 0)  # a fail is always checked again
+
+    def test_close_writes_the_owners_backlog_in_the_same_commit(self):
+        r = self.new_run()
+        for severity, summary in (("minor", "a label wraps early"), ("major", "the total is wrong")):
+            run("findings.py", "add", "--run", str(r), "--source", "validator", "--target", "code", "--kind",
+                "instance", "--severity", severity, "--summary", summary, "--evidence", "src/a.cs:1")
+        run("run.py", "checkpoint", str(r), "build")
+        code, out = run("run.py", "close", str(r), "--outcome", "completed", "--note", "PR #12")
+        self.assertEqual(code, 0, out)
+        self.assertIn("backlog: 1 open finding(s) left for the owner", out)
+        backlog = (self.root / ".fyzxsflow" / "backlog.md").read_text(encoding="utf-8")
+        self.assertIn("a label wraps early", backlog)
+        self.assertNotIn("the total is wrong", backlog)  # a major is never parked
+        self.assertIn(".fyzxsflow/backlog.md", self.git("show", "--name-only", "--format=", "HEAD"))
+        self.assertEqual(self.git("status", "--porcelain", "--", ".fyzxsflow"), "")
+
     def test_close_moves_active_to_completed_with_a_recorded_rename(self):
         r = self.new_run()
         (r / "brief.md").write_text("# brief", encoding="utf-8")
@@ -405,7 +471,7 @@ class CheckpointTests(TempRepo):
         self.assertFalse(r.exists())
         self.assertIn("completed: PR #12", (dest / "ledger.md").read_text(encoding="utf-8"))
         self.assertIn("completed", self.git("log", "-1", "--format=%s"))
-        self.assertIn("R", self.git("show", "--name-status", "--format=", "HEAD").split()[0])
+        self.assertTrue(any(l.startswith("R") for l in self.git("show", "--name-status", "--format=", "HEAD").splitlines()))
         self.assertEqual(self.git("status", "--porcelain", "--", ".fyzxsflow"), "")
         code, out = run("run.py", "list", "--root", str(self.root))
         self.assertIn("active: 0", out)
@@ -464,6 +530,36 @@ class FindingsTests(TempRepo):
         self.assertEqual((code, out.strip()), (0, "F-1"))
         code, out = run("findings.py", "list", "--run", str(r))
         self.assertIn("F-1 [major] instance validator->implementer", out)
+
+    def test_the_backlog_lists_open_findings_that_are_not_major_from_every_run(self):
+        a, b = self.new_run("first"), self.new_run("second")
+        rows = ((a, "minor", "a label wraps early"), (a, "major", "the total is wrong"),
+                (a, "medium", "the empty state reads oddly"), (b, "observation", "the sort is slow at 10k"),
+                (b, "minor", "already fixed"))
+        for r, severity, summary in rows:
+            run("findings.py", "add", "--run", str(r), "--source", "validator", "--target", "code", "--kind",
+                "instance", "--severity", severity, "--summary", summary, "--evidence", "src/a.cs:1",
+                *(["--fixed"] if summary == "already fixed" else []))
+        code, out = run("findings.py", "backlog", "--root", str(self.root))
+        self.assertEqual(code, 0, out)
+        self.assertIn("3 open.", out)
+        self.assertNotIn("the total is wrong", out)
+        self.assertNotIn("already fixed", out)
+        self.assertLess(out.index("the empty state reads oddly"), out.index("a label wraps early"))  # medium first
+        self.assertIn(f"## {b.name} (active, 1)", out)
+        self.assertIn("### The product (2)", out)
+        run("findings.py", "add", "--run", str(b), "--source", "validator", "--target", "implementer", "--kind",
+            "agent-gap", "--severity", "minor", "--summary", "missed the neighbour test", "--evidence", "src/a.cs:1",
+            "--rule", "read the neighbour tests")
+        out = run("findings.py", "backlog", "--root", str(self.root))[1]
+        self.assertIn("### The flow itself (agents, docs, process) (1)", out)
+        self.assertLess(out.rindex("the sort is slow at 10k"), out.index("missed the neighbour test"))  # product first
+        self.assertIn("Nothing waits on", out)
+        code, out = run("findings.py", "backlog", "--root", str(self.root), "--write")
+        self.assertIn("backlog: 4 open, written to .fyzxsflow/backlog.md", out)
+        self.assertTrue((self.root / ".fyzxsflow" / "backlog.md").exists())
+        run("findings.py", "resolve", "--run", str(a), "F-1", "--by", "owner", "--note", "drop it")
+        self.assertIn("3 open.", run("findings.py", "backlog", "--root", str(self.root))[1])
 
     def test_agent_gap_requires_rule(self):
         r = self.new_run()
@@ -941,9 +1037,21 @@ class AcTraceTests(TempRepo):
         code, out = run("ac_trace.py", "--run", str(r), "--require-evidence")
         self.assertEqual(code, 1)
         self.assertIn("AC-1 has no report marking it met with evidence that resolves", out)
-        self.assertIn("names no path:line, Runner summary, test or file", out)
+        self.assertIn("names no path:line, path#Symbol, Runner summary, test or file", out)
         self.assertIn("runner/ci-1.json has result fail", out)
-        self.assertIn("src/Mapper.cs:10 is past the end of the file (3 lines)", out)
+        self.assertNotIn("past the end", out)
+
+    def test_a_moved_line_still_resolves_and_a_symbol_must_appear(self):
+        r = self.setup_run()
+        (self.root / "src").mkdir()
+        (self.root / "src" / "Mapper.cs").write_text("class Mapper {\n  int Map() => 1;\n}\n", encoding="utf-8")
+        rows = ("| AC-1 | met | src/Mapper.cs:40 (the line moved) |\n| AC-2 | met | `src/Mapper.cs#Map` |\n"
+                "| WP-01.1 | met | src/Mapper.cs#Unmap |")
+        (r / "reports" / "WP-01.implementer.md").write_text(REPORT.format(rows=rows), encoding="utf-8")
+        code, out = run("ac_trace.py", "--run", str(r), "--require-evidence")
+        self.assertNotIn("AC-1 has no report", out)
+        self.assertNotIn("AC-2 has no report", out)
+        self.assertIn("Unmap does not appear in src/Mapper.cs", out)
 
     def test_a_validator_not_met_overrides_the_authors_met(self):
         r = self.setup_run()

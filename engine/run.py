@@ -358,18 +358,84 @@ def reassigns(note: str, role: str) -> str:
 
 
 MAX_REWORK = 2  # rework rounds per package and role before the owner decides
+DISPATCH_TIME = re.compile(r"-(\d{8})-(\d{6})-\d+$")
+
+
+def capped(run: pathlib.Path, args) -> bool:
+    """Whether this maker or tester dispatch would be past the rework cap."""
+    if args.role == "validator":
+        return False
+    return len([f for f in (run / "dispatch").glob(f"{args.wp}-{args.role}-*.md")
+                if DISPATCH_TIME.search(f.stem)]) > MAX_REWORK
+
+
+def names_package(reason: str, wp: str) -> bool:
+    return bool(re.search(rf"(?<![\w-]){re.escape(wp)}(?![\d])", reason or ""))
+
+
+def checkout_root(run: pathlib.Path, worktree):
+    root = pathlib.Path(worktree) if worktree else run
+    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return pathlib.Path(top.stdout.strip()) if top.returncode == 0 else None
+
+
+def checkout_head(run: pathlib.Path, worktree) -> str:
+    root = checkout_root(run, worktree)
+    if root is None:
+        return ""
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True)
+    return head.stdout.strip() if head.returncode == 0 else ""
+
+
+def run_record_only_since(run: pathlib.Path, worktree, head: str):
+    """True when no file outside the run record (.fyzxsflow/) changed in the checkout since commit `head`,
+    committed or not; False when one did; None when git can't tell (then nothing is refused)."""
+    root = checkout_root(run, worktree)
+    if root is None or not head:
+        return None
+    diff = subprocess.run(["git", "-C", str(root), "diff", "--name-only", head, "--"], capture_output=True, text=True)
+    new = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--exclude-standard"],
+                         capture_output=True, text=True)
+    if diff.returncode or new.returncode:
+        return None
+    paths = diff.stdout.splitlines() + new.stdout.splitlines()
+    return not [p for p in paths if p.strip() and not p.strip().startswith(f"{HOME}/")]
+
+
+def revalidation_refusal(run: pathlib.Path, args) -> list:
+    """A Validator again on a step whose last Validator passed it, when only the run record changed since: a
+    corrected report, a citation, a note. The Build Coordinator reads that diff itself."""
+    earlier = sorted(f for f in (run / "dispatch").glob(f"{args.wp}-validator-{args.target}-*.md")
+                     if DISPATCH_TIME.search(f.stem))
+    if not earlier:
+        return []
+    report = run / "reports" / f"{args.wp}.validator.{args.target}.md"
+    verdict = report_meta(report.read_text(encoding="utf-8")).get("result", "") if report.exists() else ""
+    if (verdict.split() or [""])[0] not in PASSING:
+        return []  # a fail (or no verdict yet) is re-checked whatever changed
+    head = re.search(r"^- \*\*Checked at:\*\* `([0-9a-f]{7,40})`", earlier[-1].read_text(encoding="utf-8"), re.M)
+    if not head or not run_record_only_since(run, args.worktree, head.group(1)):
+        return []  # a dispatch from before 0.7.3 records no commit: never refused
+    return [f"only the run record ({HOME}/) changed since the last Validator on the {args.target} "
+            f"({earlier[-1].stem}, {verdict}): a report, a citation or a note needs no re-validation. The Build "
+            "Coordinator reads that diff itself and goes on. A Validator runs again when product or test files changed"]
 
 
 def dispatch_refusal(run: pathlib.Path, args) -> list:
-    """Why this dispatch shouldn't start: a step already reworked MAX_REWORK times, or a Validator on a report a
-    script can see is malformed. --reason overrides both, and is logged."""
+    """Why this dispatch shouldn't start: a step already reworked MAX_REWORK times, a Validator again when only the
+    run record changed, or a Validator on a report a script can see is malformed. --reason overrides each, and is
+    logged; past the cap only a reason that names the package does."""
     if args.role != "validator":
-        earlier = [f for f in (run / "dispatch").glob(f"{args.wp}-{args.role}-*.md")
-                   if re.search(r"-\d{8}-\d{6}-\d+$", f.stem)]
-        if len(earlier) > MAX_REWORK:
-            return [f"{args.wp} has had its {args.role} dispatched {len(earlier)} times ({len(earlier) - 1} rework "
-                    f"rounds; the cap is {MAX_REWORK}). Stop the package and gate to the owner with what is still open"]
+        if capped(run, args):
+            n = len([f for f in (run / "dispatch").glob(f"{args.wp}-{args.role}-*.md") if DISPATCH_TIME.search(f.stem)])
+            return [f"{args.wp} has had its {args.role} dispatched {n} times ({n - 1} rework rounds; the cap is "
+                    f"{MAX_REWORK}). Stop the package and gate to the owner with what is still open. Only the owner's "
+                    f"words naming {args.wp} lift the cap; a general instruction (\"use your recommendations\", "
+                    "\"keep going\") does not"]
         return []
+    again = revalidation_refusal(run, args)
+    if again:
+        return again
     report = run / "reports" / f"{args.wp}.{args.target}.md"
     if not report.exists() or report_meta(report.read_text(encoding="utf-8")).get("author") == "owner":
         return []
@@ -391,12 +457,17 @@ def cmd_dispatch(args) -> int:
         print("--target names the agent a validator checks, and only a validator", file=sys.stderr)
         return 2
     refusal = dispatch_refusal(run, args)
-    if refusal and not args.reason.strip():
+    past_cap = bool(refusal) and capped(run, args)
+    if refusal and (not args.reason.strip() or (past_cap and not names_package(args.reason, args.wp))):
         print(f"refused: {refusal[0]}", file=sys.stderr)
         for problem in refusal[1:]:
             print(f"  - {problem}", file=sys.stderr)
-        print("To dispatch anyway (the owner said so, or this isn't rework): --reason \"<why>\"; it is logged.",
-              file=sys.stderr)
+        if past_cap:
+            print(f"To dispatch anyway: --reason with the owner's words, which must name {args.wp}; it is logged.",
+                  file=sys.stderr)
+        else:
+            print("To dispatch anyway (the owner said so, or this isn't rework): --reason \"<why>\"; it is logged.",
+                  file=sys.stderr)
         return 3
     handoffs = [(other, clause) for other in ROLE_WORDS[args.role] if (clause := reassigns(args.note, other))]
     wp_file = run / "work-packages" / f"{match[0]['stem']}.md"
@@ -412,6 +483,8 @@ def cmd_dispatch(args) -> int:
     if args.worktree:
         lines.append(f"- **Worktree:** `{args.worktree}`: work only there, and run the Runner with `--root "
                      f"{args.worktree}`")
+    if args.role == "validator" and checkout_head(run, args.worktree):  # what a later re-check compares with
+        lines.append(f"- **Checked at:** `{checkout_head(run, args.worktree)}`")
     lines += [f"- **Write your report to:** `{rel(run)}/{report}`, from "
               f"`{HOME}/{PACKAGE}/templates/run/report.md`, with `dispatch: {did}` in its frontmatter",
               "", "Do your own role's steps from your agent file, for this package only. Another role's criteria "
@@ -451,6 +524,18 @@ def cmd_package_status(args) -> int:
     if not match:
         print(f"unknown package {args.wp}", file=sys.stderr)
         return 2
+    if args.status == "building" and not args.override:
+        minor = minor_only(run, match[0]["stem"])
+        if minor:
+            print(f"refused: {args.wp} was added for {', '.join(minor)}, and every one is minor or an observation. "
+                  "Those are listed for the owner at delivery, not built in this run. Only the owner can have it "
+                  "built: --override \"<their words>\".", file=sys.stderr)
+            return 3
+    if args.status == "building" and args.override:
+        minor = minor_only(run, match[0]["stem"])
+        if minor:
+            append(run, "build", "decided", f"owner: {args.wp} built for minor findings {', '.join(minor)} "
+                                             f"(\"{args.override}\")")
     if args.status == "done":
         problems = package_done_problems(run, args.wp)
         if problems and not args.override:
@@ -480,6 +565,28 @@ def cmd_package_status(args) -> int:
         f.write_bytes((text[:fm.start(1)] + new + text[fm.end(1):]).encode("utf-8"))
     print(f"{args.wp}: {args.status}")
     return 0
+
+
+def minor_only(run: pathlib.Path, stem: str) -> list:
+    """The finding ids a package names in its `findings:` frontmatter (a package added for findings), when every one
+    is minor or an observation; else []."""
+    text = (run / "work-packages" / f"{stem}.md").read_text(encoding="utf-8")
+    fm = FRONTMATTER.match(text)
+    line = re.search(r"^findings:[ \t]*(.*)$", fm.group(1), re.M) if fm else None
+    ids = re.findall(r"\bF-\d+\b", line.group(1)) if line else []
+    if not ids:
+        return []
+    severity = {}
+    path = run / "findings.jsonl"
+    for raw in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        try:
+            f = json.loads(raw)
+        except ValueError:
+            continue
+        severity[f.get("id")] = str(f.get("severity", "")).lower()
+    if all(severity.get(i) in ("minor", "observation") for i in ids):
+        return ids
+    return []
 
 
 def cmd_packages(args) -> int:
@@ -652,6 +759,15 @@ def close_lanes(run: pathlib.Path):
         print(f"lanes not closed: {e}", file=sys.stderr)
 
 
+def write_backlog(root: pathlib.Path) -> str:
+    """Rewrite .fyzxsflow/backlog.md (findings.py backlog): the open non-major findings of every run, for the owner
+    to read when they choose. Never blocks anything."""
+    import findings as findingsmod  # noqa: E402  (same folder)
+    text, count = findingsmod.backlog_text(root)
+    (root / HOME / "backlog.md").write_text(text, encoding="utf-8", newline="\n")
+    return f"backlog: {count} open finding(s) left for the owner in {HOME}/backlog.md"
+
+
 def cmd_close(args) -> int:
     run = pathlib.Path(args.run).resolve()
     if run.parent.name != "active":
@@ -682,6 +798,7 @@ def cmd_close(args) -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
         run.rename(dest)
         print(dest)
+        print(write_backlog(root))
         return 0
     checkpoint(run, "before close")  # anything pending is recorded at its active path first
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -691,7 +808,10 @@ def cmd_close(args) -> int:
         run.rename(dest)
     append(dest, "run", "done" if args.outcome == "completed" else "failed", note)
     git(root, "add", "--", dest_rel)
-    commit = git(root, "commit", "-q", "-m", f"fyzxsflow({run.name}): {args.outcome}", "--", src_rel, dest_rel)
+    print(write_backlog(root))
+    backlog = f"{HOME}/backlog.md"
+    git(root, "add", "--", backlog)
+    commit = git(root, "commit", "-q", "-m", f"fyzxsflow({run.name}): {args.outcome}", "--", src_rel, dest_rel, backlog)
     if commit.returncode != 0:
         raise SystemExit(f"git commit failed: {commit.stderr.strip() or commit.stdout.strip()}")
     print(dest)
@@ -1076,14 +1196,16 @@ def main(argv=None) -> int:
     pk.add_argument("--agent", help="with --current: also print the review file name for this agent")
     ps = sub.add_parser("package-status")
     ps.add_argument("run"); ps.add_argument("--wp", required=True); ps.add_argument("--status", required=True)
-    ps.add_argument("--override", help="the owner's words accepting a package as done without every step")
+    ps.add_argument("--override", help="the owner's words: accept a package as done without every step, or build "
+                                       "one added only for minor findings")
     dp = sub.add_parser("dispatch")
     dp.add_argument("run"); dp.add_argument("--wp", required=True)
     dp.add_argument("--role", required=True, choices=[*MAKERS, "tester", "validator"])
     dp.add_argument("--target", help="validator only: the agent whose output it checks")
     dp.add_argument("--worktree", help="the lane the agent works in")
     dp.add_argument("--note", default="", help="extra context; never another role's work")
-    dp.add_argument("--reason", default="", help="dispatch past a refusal (the rework cap, a malformed report); logged")
+    dp.add_argument("--reason", default="", help="dispatch past a refusal (the rework cap: the owner's words naming "
+                                                  "the package; a malformed report; a re-validation); logged")
     st = sub.add_parser("stamp")
     st.add_argument("report"); st.add_argument("--agent", required=True)
     st.add_argument("--host", default="claude", choices=["claude", "copilot"])

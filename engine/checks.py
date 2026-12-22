@@ -1,8 +1,9 @@
 """Mechanical checks on what agents write.
 
   python -I .fyzxsflow/package/engine/checks.py citations <file> [<file> ...] [--root .]
-      -> every `path:line` / `path:line-line` citation points at a file that exists and a line inside it.
-         Exit 0 = all resolve, 1 = at least one doesn't.
+      -> every `path:line`, `path:line-line` and `path#Symbol` citation points at a file that exists, and a
+         `#Symbol` appears in it. A line past the file's end is not checked: lines move as the code changes, so
+         cite a symbol where the citation must last. Exit 0 = all resolve, 1 = at least one doesn't.
   python -I .fyzxsflow/package/engine/checks.py run-ids [--base main] [--root .]
       -> no run-local ids (F-12, AC-3, WP-04, WP-04.2) or run-folder paths in lines added to product code since
          the merge base with --base (committed or not). Exit 0 = clean, 1 = found.
@@ -14,7 +15,9 @@
          last step; `run.py dispatch --role validator` refuses a report that fails it (citations aside).
 
 Citations: a path with a folder must exist (from the repo root, else from the run folder the file is in); a bare
-file name is checked only when it exists at the root. Ranges must lie inside the file. `run.py stamp` runs the
+file name is checked only when it exists at the root. A `#Symbol` (a function, type, test or heading; a heading's
+slug matches its words) must appear in the file. Line numbers are not held to the file: a citation that moved is
+not a miss, and nobody re-dispatches or re-validates to renumber one. `run.py stamp` runs the
 citation check on every report it stamps; the Validator runs it on the output it checks.
 
 Run ids belong to the run, not to the product: a comment citing "F-104" or "WP-06.3" means nothing once the run
@@ -30,6 +33,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from layout import HOME  # noqa: E402
 
+SYMBOL = re.compile(r"(?<![\w/.:@-])((?:[\w.-]+/)*[\w-][\w.-]*\.[A-Za-z][A-Za-z0-9]{0,7})#([A-Za-z_$][\w$-]*(?:\.[\w$-]+)*)")
 CITATION = re.compile(r"(?<![\w/.:@-])((?:[\w.-]+/)*[\w-][\w.-]*\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])")
 RUN_ID = re.compile(r"\b(?:F|AC)-\d+\b|\bWP-\d{2}(?:\.\d+)?\b|" + re.escape(HOME) + r"/runs/")
 FLOW_FILES = (f"{HOME}/", ".claude/", ".github/")
@@ -45,6 +49,12 @@ def run_folder_of(path: pathlib.Path):
 def line_count(path: pathlib.Path) -> int:
     with open(path, "rb") as f:
         return sum(1 for _ in f)
+
+
+def has_symbol(target: pathlib.Path, symbol: str) -> bool:
+    """A symbol, or a heading's slug (`pull-requests` for "Pull requests"), appears in the file."""
+    text = target.read_text(encoding="utf-8", errors="replace")
+    return symbol in text or symbol.lower().replace("-", " ") in text.lower()
 
 
 def citation_problems(file: pathlib.Path, root: pathlib.Path) -> list:
@@ -63,9 +73,16 @@ def citation_problems(file: pathlib.Path, root: pathlib.Path) -> list:
             if "/" in rel:
                 problems.append(f"{m.group(0)}: no such file")
             continue
-        n = line_count(target)
-        if start < 1 or end < start or end > n:
-            problems.append(f"{m.group(0)}: {rel} has {n} lines")
+        if start < 1 or end < start:
+            problems.append(f"{m.group(0)}: not a line range")
+    for m in SYMBOL.finditer(text):
+        rel, symbol = m.group(1), m.group(2).rstrip(".")
+        target = next((c for c in [root / rel] + ([run / rel] if run else []) if c.is_file()), None)
+        if target is None:
+            if "/" in rel:
+                problems.append(f"{m.group(0)}: no such file")
+        elif not has_symbol(target, symbol):
+            problems.append(f"{m.group(0)}: {symbol} does not appear in {rel}")
     return problems
 
 

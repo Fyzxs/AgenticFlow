@@ -30,7 +30,7 @@ class ChecksTests(unittest.TestCase):
                               capture_output=True, text=True, cwd=self.root)
         return proc.returncode, proc.stdout + proc.stderr
 
-    def test_citations_must_exist_and_be_in_range(self):
+    def test_citations_must_exist_and_a_symbol_must_appear(self):
         run = self.root / ".fyzxsflow" / "runs" / "active" / "r1"
         (run / "runner").mkdir(parents=True)
         (run / "ledger.md").write_text("# Ledger\n", encoding="utf-8")
@@ -38,14 +38,17 @@ class ChecksTests(unittest.TestCase):
         report = run / "report.md"
         report.write_text(
             "Fixed at src/Sort.cs:12 and src/Sort.cs:18-20; run-relative runner/ci-1.json:2.\n"
-            "Wrong: src/Sort.cs:21, src/Sort.cs:5-40, src/Gone.cs:3.\n"
+            "Moved, still fine: src/Sort.cs:21, src/Sort.cs:5-40. Symbols: src/Sort.cs#line, src/Sort.cs#Compare.\n"
+            "Wrong: src/Gone.cs:3, src/Gone.cs#Sort.\n"
             "Not citations: http://localhost:5000/api, 127.0.0.1:54322, at 05:46:01, Program.cs:9 (bare, absent).\n",
             encoding="utf-8")
         code, out = self.checks("citations", str(report))
         self.assertEqual(code, 1, out)
-        self.assertIn("src/Sort.cs:21: src/Sort.cs has 20 lines", out)
-        self.assertIn("src/Sort.cs:5-40: src/Sort.cs has 20 lines", out)
+        self.assertNotIn("src/Sort.cs:21", out)  # a line that moved is not a miss
+        self.assertNotIn("src/Sort.cs:5-40", out)
+        self.assertIn("src/Sort.cs#Compare: Compare does not appear in src/Sort.cs", out)
         self.assertIn("src/Gone.cs:3: no such file", out)
+        self.assertIn("src/Gone.cs#Sort: no such file", out)
         self.assertIn("citations: 3 unresolved", out)
 
     def test_run_ids_in_added_product_lines_are_found(self):

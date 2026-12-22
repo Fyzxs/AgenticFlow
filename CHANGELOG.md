@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.3 (2026-12-21)
+Less rework for small things. Measured on a live run of 114 packages: a quarter of its tokens went to re-dispatching
+packages, mostly for minor findings and renumbered citations (`docs/rework-reduction-plan.md`).
+- **Minor findings never reopen work.** No dispatch, re-validation, plan change or new package is made for a minor
+  finding or an observation; a medium one reopens a package only when it breaks one of that package's criteria.
+  A package added for findings names them (`findings:` in its frontmatter), and `run.py package-status --status
+  building` refuses one whose findings are all minor, unless the owner names it.
+- **Your backlog.** Every open finding that isn't major is listed in `.fyzxsflow/backlog.md`, by run, in three parts
+  (the product; questions left open; the flow itself), medium first:
+  `findings.py backlog [--write]`, and rewritten by `run.py close` in the close commit. Nothing waits on it; the
+  orchestrator gives the count at pauses and delivery, and the PR description gives the count and the pointer.
+- **A citation that moved is not a miss.** `checks.py citations` and `ac_trace.py` no longer fail a `path:line`
+  past the file's end; `path#Symbol` is a citation that lasts (the symbol must appear in the file). Validators
+  don't renumber lines or log findings for them.
+- **A Validator re-checks a step only when product or test files changed** since its last pass. A validator's
+  dispatch file records the commit it checked; `run.py dispatch --role validator` refuses (exit 3) when only the
+  run record changed since.
+- **Only the owner's words naming the package lift the rework cap.** `run.py dispatch --reason` past the cap must
+  name the package; "use your recommendations" stops the package for the owner.
+- `waves.py check` warns when a run has more than 30 packages, and suggests one run per feature group.
+
 ## 0.7.2 (2026-12-20)
 Two changes made in a project's own copy of the package during a live run, brought back here so an install keeps them.
 - **The orchestrator can complete a PR when the owner tells it to.** `lanes.py complete --run <run> --group <g>

@@ -83,7 +83,7 @@ API behaves the way a plausible wrong implementation would.
 - Assertions must be ones the project's runner actually evaluates (see the API segment doc).
 - Cover every scope the change reaches, not only the first endpoint; a paged result is walked past page one.
 - After a revision, update the file's header and its citations to match; no run ids in proof files.
-- A revision also updates every line citation in the report and in findings you logged (`findings.py amend`).
+- After a revision, fix a citation only when it now points at the wrong thing; a line that merely moved stays.
 - Authenticate only through a path that runs unattended (the segment doc's, or a neighbour's). If the doc's
   documented login needs a human step, log a `context-gap` against the doc and use the unattended path.
 - Change only proof files. A route, fixture or setting the proof needs that does not exist is a `scope-request`.

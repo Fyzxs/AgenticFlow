@@ -51,6 +51,7 @@ next lines, so the owner knows where the run is without opening the plan. For a 
   skips this run's remaining review pauses only: record it as the reply to any open pause (`review.py decide`
   reads "keep going" as continue), add `- autopilot` to the run's `review-requests.md` so no later pause is
   recorded (the owner's always-review areas still pause), log it with the owner's words, keep writing every review file,
+  never take it as lifting a rework cap (only words that name the package do) or as turning minor findings into work,
   and still stop for what the working agreement always stops for (push, deploy, external writes, a decision
   that invalidates the plan). It changes no stored level. When output from an agent whose level was `notify` or `off` later draws an owner edit, a `major`
   finding, or owner feedback you route to **rework** (the output was wrong), run

@@ -15,7 +15,7 @@ shared by every worktree of the repo (lanes included), and the file merges betwe
 | `kind` | yes | see below |
 | `severity` | yes | `major` (must fix before merge), `medium` (judgment call), `minor`, `observation` |
 | `summary` | yes | one sentence |
-| `evidence` | yes | list of `path:line` (or a URL for a PR comment) |
+| `evidence` | yes | list of `path:line` or `path#Symbol` (or a URL for a PR comment) |
 | `rule` | no | the general rule that would have prevented it, written as an instruction |
 | `fixed` | no | `true` if the source already corrected the output, or once `resolve` closed it |
 | `resolution` | auto | written by `resolve`: `by` (the commit that fixed it, or the finding that supersedes it), `note`, `time` |
@@ -38,6 +38,22 @@ shared by every worktree of the repo (lanes included), and the file merges betwe
   `owner` as the target of any other kind.
 - `owner-feedback`: the owner's feedback on a review (reply note plus the review file's `## Human Feedback`),
   written by `review.py decide`, verbatim in `detail`. The Orchestrator routes it before the next dispatch.
+
+## What a finding sets off
+- `major`: back to Build, to the package that owns it, within the rework cap. An open `major` holds `ship-check`.
+- `medium`: back to Build only when it breaks a criterion of a package that is still open; otherwise it is left for
+  the owner, like a minor one.
+- `minor` and `observation`: **never reopen work.** No dispatch, re-validation, plan change or new package is made
+  for one. The agent that finds it may fix it only inside its own current dispatch and scope (then `--fixed`).
+- Every open finding that isn't `major` is in the **owner's backlog**: `findings.py backlog` prints it,
+  `.fyzxsflow/backlog.md` holds it (written whenever a run closes). Nothing waits on the backlog: no check, gate or
+  close blocks on it. The owner reads it when they choose, dismisses an item (`findings.py resolve <F-n> --by owner
+  --note "<their words>"`), or names items to build, which become a run of their own.
+- A package added for findings names them in its frontmatter (`findings: [F-12, F-15]`). `run.py package-status
+  --status building` refuses one whose findings are all minor or observations, unless the owner names it
+  (`--override "<their words>"`).
+- "Use your recommendations", "keep going" and the like change none of this.
+- A citation whose line moved, or report wording, is not a finding: log nothing for it.
 
 The Curator reads `kind`, `target` and `rule`. A finding without a `rule` can still be fixed, but cannot
 improve anything.

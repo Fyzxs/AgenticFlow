@@ -16,7 +16,8 @@ Delivery check also fails when a criterion (brief AC-n or package WP-xx.n) has n
 "met" with evidence that resolves, or when any Validator report (reports/*.validator.*.md) marks it not met: the
 checker's verdict wins over the author's. A Validator's "partial" means not yet: it blocks until a Validator's own
 row marks the criterion met with evidence that resolves. Evidence resolves when it names at least one of:
-  - `path:line` (or `path:line-line`) for a file that exists, relative to the repo root, with that many lines;
+  - `path:line` (or `path:line-line`) for a file that exists, relative to the repo root (the line is not held
+    to the file: lines move as the code changes), or `path#Symbol` for a file that contains the symbol;
   - a Runner summary (`runner/<invocation>.json`, relative to the run) whose result is pass;
   - a test, written `test <Name>` or test `<Name>`, whose name appears in a tracked source file;
   - an existing file, relative to the repo root or the run (a screenshot, a proof file).
@@ -47,6 +48,7 @@ RANGE = re.compile(r"AC-\d+\s*(?:\.\.|–|—|-|to)\s*(?:AC-)?\d+\b", re.I)
 PATH_LINE = re.compile(r"([\w./\-]+\.[\w]+):(\d+)(?:-(\d+))?")
 RUNNER_REF = re.compile(r"(runner/[\w.-]+\.json)")
 TEST_REF = re.compile(r"\btest\s+`?([A-Za-z_][\w.]*)`?", re.I)
+SYMBOL_REF = re.compile(r"([\w./\-]+\.[\w]+)#([A-Za-z_$][\w$-]*(?:\.[\w$-]+)*)")
 PATH_REF = re.compile(r"`([^`\s]+[/.][^`\s]+)`|(?<![\w`])((?:[\w.-]+/)+[\w.-]+\.\w+)")
 SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".venv", "venv", "__pycache__", HOME, "dist", "build"}
 REPORT_ROW = re.compile(r"^\|\s*((?:AC|WP)-[\d.]+)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|", re.M)
@@ -117,17 +119,18 @@ def evidence_resolves(evidence: str, run: pathlib.Path, root: pathlib.Path, untr
     git yet counts too (a report checked before its package is committed)."""
     tried = []
     for m in PATH_LINE.finditer(evidence):
-        f = root / m.group(1)
-        if f.is_file():
-            try:
-                lines = len(f.read_text(encoding="utf-8", errors="replace").splitlines())
-            except OSError:
-                lines = 0
-            if int(m.group(3) or m.group(2)) <= lines:
-                return None
-            tried.append(f"{m.group(0)} is past the end of the file ({lines} lines)")
-        else:
+        if (root / m.group(1)).is_file():
+            return None
+        tried.append(f"{m.group(1)} does not exist")
+    for m in SYMBOL_REF.finditer(evidence):
+        f, symbol = root / m.group(1), m.group(2).rstrip(".")
+        if not f.is_file():
             tried.append(f"{m.group(1)} does not exist")
+            continue
+        text = f.read_text(encoding="utf-8", errors="replace")
+        if symbol in text or symbol.lower().replace("-", " ") in text.lower():
+            return None
+        tried.append(f"{symbol} does not appear in {m.group(1)}")
     for m in RUNNER_REF.finditer(evidence):
         f = run / m.group(1)
         try:
@@ -142,13 +145,13 @@ def evidence_resolves(evidence: str, run: pathlib.Path, root: pathlib.Path, untr
         if name_in_repo(root, name):
             return None
         tried.append(f"test {name} is not found in the repo")
-    rest = RUNNER_REF.sub(" ", PATH_LINE.sub(" ", evidence))  # a path:line that failed doesn't count as a bare path
+    rest = RUNNER_REF.sub(" ", SYMBOL_REF.sub(" ", PATH_LINE.sub(" ", evidence)))  # a failed citation isn't a bare path
     for m in PATH_REF.finditer(rest):
         ref = (m.group(1) or m.group(2)).rstrip(".,;")
         if (root / ref).exists() or (run / ref).exists():
             return None
         tried.append(f"{ref} does not exist")
-    return "; ".join(tried) if tried else "names no path:line, Runner summary, test or file"
+    return "; ".join(tried) if tried else "names no path:line, path#Symbol, Runner summary, test or file"
 
 
 def check(run: pathlib.Path, require_evidence: bool, root: pathlib.Path = None):

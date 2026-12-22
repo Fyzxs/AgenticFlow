@@ -48,8 +48,16 @@ independent.
 - Review or Prove `major` findings, Runner failures classified `code`, and Gate Analyst `kick-back`
   results go back to Build, to the package that owns the file; `correct` results go to that package's
   Implementer for one mechanical pass. **At most 2 rounds**, then gate to the owner with the remaining findings.
-  `run.py dispatch` counts them per package and role and refuses the third; `--reason "<why>"` is for the owner's
-  words, or a re-dispatch that isn't rework.
+  `run.py dispatch` counts them per package and role and refuses the third. Past the cap, `--reason` must be the
+  owner's words **naming the package**: a general "use your recommendations" or "keep going" does not lift it, and
+  the engine refuses a reason that doesn't name it. Below the cap, `--reason` is for a re-dispatch that isn't rework.
+- **Minor findings and observations never reopen work**, and a `medium` does only when it breaks a criterion of a
+  package still open (`findings-schema.md`, What a finding sets off). No re-dispatch, re-validation, plan change,
+  open-findings sweep or new package for them: they are the owner's backlog (`findings.py backlog`), which nothing
+  waits on. Tell the owner the count at each pause and at delivery, never the list unless they ask.
+- **A Validator runs again only when product or test files changed** since it last passed that step. A follow-up
+  that changed only the report, a citation or the run record needs none: `run.py dispatch --role validator`
+  refuses it (exit 3), and the Build Coordinator reads that diff itself.
 - Reviewers mark each finding's **Goes to**: `build <WP-nn>` goes back to Build as above; `owner` (an
   `owner-decision`, even a major) goes to the next owner pause, never to Build; `optional`, `learn` and `record`
   go to the Curator.

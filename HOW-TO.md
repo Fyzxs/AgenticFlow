@@ -546,6 +546,34 @@ it or name it in **Accepted drops** with a reason.
   run `/fyzxsflow-compact <that agent>` again. `python -I .fyzxsflow/package/engine/compact.py status` lists
   them all; `compact.py drop <path>` and a reinstall undo one.
 
+## Findings and your backlog
+
+Every agent logs what it notices as a finding, with a severity. What happens next depends on the severity:
+
+- **Major**: goes back to the package that owns it, within the rework cap of two rounds. An open major holds
+  `ship-check`.
+- **Medium**: goes back only when it breaks a criterion of a package still being built.
+- **Minor, and observations**: never reopen work. The run makes no dispatch, re-check or new package for them.
+
+Every open finding that isn't major lands in **your backlog**, `.fyzxsflow/backlog.md`. It is rewritten whenever a
+run closes, or on demand with `python -I .fyzxsflow/package/engine/findings.py backlog --write`. It lists the
+findings by run, in three parts: the product (code, files, packages), questions left open for you, and the flow
+itself (agent and doc notes the Curator works from, and process events); medium first in each. Nothing waits on it: no check, gate or close blocks on it, and the orchestrator
+tells you only the count. Read it when you choose. Then tell the orchestrator to drop an item (it records your
+words), or name the items to build, and they become a run of their own.
+
+Three more rules keep the run from reworking small things:
+- **A citation that moved is not a mistake.** Reports cite `path#Symbol` (a function, test or heading) where a
+  citation must last, and `path:line` as a quick pointer. The checks no longer fail a line past the file's end,
+  and validators don't renumber lines or log findings for them.
+- **A validator checks a step again only when product or test files changed** since it last passed it. A
+  follow-up that changed only a report or the run record isn't re-checked: `run.py dispatch` refuses it.
+- **The rework cap is lifted only by your words naming the package** ("one more round on WP-73"). "Use your
+  recommendations" or "keep going" doesn't lift it: the package stops and waits for you.
+
+The plan check (`waves.py check`) also warns when a run has more than 30 packages. A run that size costs more on
+every dispatch, so consider one run per feature group.
+
 ## What lands in your repo
 
 ```
@@ -558,6 +586,7 @@ it or name it in **Accepted drops** with a reason.
   learned/           rules the Curator has learned for this project, per agent
   compacted/         smaller copies of package files, from /fyzxsflow-compact; re-applied by each install
   runs/              every run: brief, plans, reports, reviews, findings
+  backlog.md         open findings that aren't major, from every run; yours to read when you choose
   package/           the installed engine and agents; replaced on every install, never edited
 .claude/  .github/   host files generated from package/ + learned/
 ```
